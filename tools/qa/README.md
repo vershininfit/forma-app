@@ -18,3 +18,10 @@ node /path/to/forma-app/tools/qa/crawl.js /path/to/forma-app/tools/qa/routes.jso
 - `apply_fixes.py` правки кадров внутри `index.html` (FRAMES) и оболочки без ручной распаковки.
 
 Правила: тестовые данные только в изолированном браузере Playwright; после правок поднять `const V` в `sw.js`; журнал проверок в проекте Claude: `claude/forma-qa-log.md`.
+
+## Стабильность ввода (с 9 дек 2026)
+```
+node /path/to/forma-app/tools/qa/input-digits.js 4      # касание ячейки + быстрый набор «12»: должно быть 0 неверных и не больше 2 select() на касание
+node /path/to/forma-app/tools/qa/rest-fps.js 8765 1     # отметка подхода и кадры во время отдыха: p95 ≈ 17 мс
+node /path/to/forma-app/tools/qa/input-stress.js live 60 4   # 60 вводов в тренировке при CPU ×4: время ввода не растёт, long tasks единицы
+```
