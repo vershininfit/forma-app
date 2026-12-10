@@ -3,10 +3,11 @@
  {"name":"prog","state":"state-base.json","steps":["tab:Тренировки","text:Прогресс"]},
  {"name":"ready","state":"state-base.json","steps":["tab:Тренировки","text:Готовые"]},
  {"name":"lib","state":"state-base.json","steps":["tab:Тренировки","text:Библиотека"]},
- {"name":"coach","state":"state-base.json","steps":["tab:Тренер"]},
+ {"name":"nutr","state":"state-base.json","steps":["tab:Питание"]},
+ {"name":"pcoach","state":"state-base.json","steps":["tab:Профиль","ptext:Подключить тренера"]},
  {"name":"prof","state":"state-base.json","steps":["tab:Профиль"]},
  {"name":"live","state":"state-base.json","steps":["tab:Тренировки","ptext:Ваши первые тренировки","ptext:Кор: основа","#cGo"]},
  {"name":"wcard","state":"state-base.json","steps":["tab:Тренировки","ptext:Ваши первые тренировки","ptext:Кор: основа"]},
  {"name":"clients","state":"state-tr.json","steps":["tab:Клиенты"]},
  {"name":"ccard","state":"state-tr.json","steps":["tab:Клиенты","ptext:Анна QA"]},
- {"name":"constr","state":"state-base.json","steps":["tab:Тренировки","#fab"]}]
+ {"name":"constr","state":"state-base.json","steps":["tab:Тренировки","text:Тренировка"]}]

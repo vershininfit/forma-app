@@ -1,5 +1,5 @@
 const {open,active}=require('./lib');const fs=require('fs');const check=require('./checks');
-const ROUTES=[['Главная',[]],['Тренировки',[]],['Тренировки',['text:Прогресс']],['Тренировки',['text:Готовые']],['Тренировки',['text:Библиотека']],['Тренер',[]],['Профиль',[]]];
+const ROUTES=[['Главная',[]],['Тренировки',[]],['Тренировки',['text:Прогресс']],['Тренировки',['text:Готовые']],['Тренировки',['text:Библиотека']],['Питание',[]],['Профиль',[]]];
 async function act(p,a){const f=await active(p);try{ if(a.startsWith('text:')) await f.getByText(a.slice(5),{exact:true}).locator('visible=true').first().click({timeout:3000}); else await f.click(a,{timeout:3000});}catch(e){return 'FAIL '+a}await p.waitForTimeout(1200);}
 async function auditAll(st,vp,tag,routes){routes=routes||ROUTES;const {b,p,log}=await open({state:st,vp});const res={};
  for(const [tab,sub] of routes){const f0=await active(p);/* закрыть окно новой медали, если всплыло */for(const fx of [p.mainFrame(),f0]){try{if(await fx.$('#mdOv.on')){await fx.locator('#mdOv').getByText('Отлично',{exact:true}).first().click({timeout:2000});await p.waitForTimeout(700)}}catch(e){}}try{await f0.locator('button.tab',{hasText:tab}).or(f0.locator(`button.tab[aria-label="${tab}"]`)).first().click({timeout:3000})}catch(e){res[tab]='TABFAIL';continue}
