@@ -1,3 +1,4 @@
+import { makeScheduler, validTz } from './sched.js';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { signToken, readToken, checkCode, inviteCode, Limiter } from './auth.js';
@@ -280,7 +281,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const ep = body && body.endpoint, k = body && body.keys;
     if (typeof ep !== 'string' || ep.length > 700 || !PUSH_HOST.test(ep)) throw bad('bad_endpoint');
     if (!k || typeof k.p256dh !== 'string' || typeof k.auth !== 'string' || k.p256dh.length > 200 || k.auth.length > 64 || !k.p256dh || !k.auth) throw bad('bad_keys');
-    await db.query('INSERT INTO push_subs(endpoint,user_id,p256dh,auth) VALUES($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth', [ep, u.id, k.p256dh, k.auth]);
+    const tz = validTz(body.tz) ? body.tz : null;
+    await db.query('INSERT INTO push_subs(endpoint,user_id,p256dh,auth,tz) VALUES($1,$2,$3,$4,$5) ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth, tz=COALESCE(EXCLUDED.tz, push_subs.tz)', [ep, u.id, k.p256dh, k.auth, tz]);
     await db.query('DELETE FROM push_subs WHERE user_id=$1 AND endpoint NOT IN (SELECT endpoint FROM push_subs WHERE user_id=$1 ORDER BY created_at DESC LIMIT 5)', [u.id]);
     return { ok: true };
   });
@@ -609,5 +611,6 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     return { close: () => { clearInterval(beat); wss.close(); for (const set of sockets.values()) for (const ws of set) ws.terminate(); } };
   }
 
-  return { handler, attachWs, emitTx, kick, notify, close: () => clearInterval(sweeper), _lim: lim };
+  const sched = makeScheduler({ db, notify, log });
+  return { handler, attachWs, emitTx, kick, notify, tick: sched.tick, close: () => clearInterval(sweeper), _lim: lim };
 }

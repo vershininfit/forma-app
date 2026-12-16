@@ -5,6 +5,7 @@ import { WebSocket } from 'ws';
 import { createApp } from '../src/app.js';
 import { memDb, pgPool } from '../src/db.js';
 import { hashCode } from '../src/auth.js';
+import { weekText } from '../src/sched.js';
 
 // TEST_DATABASE_URL=postgres://... прогоняет те же проверки на настоящем PostgreSQL (схема пересоздаётся)
 let db;
@@ -277,6 +278,23 @@ for (let i = 0; i < 7; i++) await api('POST', '/v1/push/subscribe', M2.token, { 
 assert.equal((await db.query('SELECT count(*)::int AS n FROM push_subs WHERE user_id=$1', [M2.userId])).rows[0].n, 5); ok('на одного человека не больше 5 подписок');
 pushed.length = 0; await api('POST', '/v1/push/subscribe', M2.token, { endpoint: EP('c2'), keys: KEYS }); r = await api('POST', '/v1/push/test', M2.token); assert.equal(r.b.sent >= 1, true); assert.equal(pushed[0].p.k, 'test'); ok('кнопка «Проверить»: тестовый push приходит себе');
 await api('POST', '/v1/push/unsubscribe', M2.token, {}); assert.equal((await db.query('SELECT count(*)::int AS n FROM push_subs WHERE user_id=$1', [M2.userId])).rows[0].n | 0, 0); ok('отписка удаляет подписки');
+// 13г. итоги недели по расписанию: воскресенье 07:00 по местному поясу, один раз, текст по правилам тона Forma
+await db.query("DELETE FROM sessions WHERE user_id=$1", [M2.userId]);   // тест не зависит от сегодняшней даты и тренировок прошлых проверок
+await api('POST', '/v1/sync', M2.token, { sessions: [{ id: 'wk-a', d: '2026-12-08', wn: 'A', pct: 100 }, { id: 'wk-b', d: '2026-12-14', wn: 'B', pct: 90 }, { id: 'wk-c', d: '2026-12-16', wn: 'C', pct: 80 }, { id: 'wk-z', d: '2026-12-17', wn: 'Z', pct: 0 }] }); await wait(80);
+assert.equal((await api('POST', '/v1/push/subscribe', M2.token, { endpoint: EP('wk1'), keys: KEYS, tz: 'Asia/Vladivostok' })).s, 200);
+assert.equal((await api('POST', '/v1/push/subscribe', M2.token, { endpoint: EP('wk2'), keys: KEYS, tz: 'Not/AZone' })).s, 200);
+assert.equal((await db.query("SELECT tz FROM push_subs WHERE endpoint=$1", [EP('wk2')])).rows[0].tz, null); ok('неверный часовой пояс не сохраняется, подписка работает');
+pushed.length = 0; await app.tick(new Date('2026-12-19T21:00:00Z'));   // суббота 00:00 по Москве, воскресенье 07:00 во Владивостоке
+assert.equal(pushed.length, 2); assert.ok(pushed.every((x) => x.p.tag === 'week' && x.p.title === 'Ваши итоги недели готовы'));
+assert.equal(pushed[0].p.body, 'Вы провели 2 тренировки. Посмотрите за 20 секунд.'); ok('итоги недели пришли в воскресенье 07:00 по поясу человека (пропуск 0% не считается)');
+pushed.length = 0; await app.tick(new Date('2026-12-19T21:20:00Z')); assert.equal(pushed.length, 0); ok('повторная проверка в тот же час итоги не дублирует');
+pushed.length = 0; await app.tick(new Date('2026-12-20T04:00:00Z'));   // воскресенье 07:00 по Москве
+assert.equal(pushed.length, 1); assert.equal(pushed[0].s.endpoint, EP('t1')); assert.equal(pushed[0].p.body, 'Посмотрите за 20 секунд.'); ok('если сервер не знает тренировок человека, текст нейтральный; подписка без пояса считается по Москве');
+pushed.length = 0; await app.tick(new Date('2026-12-16T04:00:00Z')); await app.tick(new Date('2026-12-20T05:00:00Z')); assert.equal(pushed.length, 0); ok('в другие дни и часы итоги не отправляются');
+assert.equal(weekText(0, 3).title, 'Ваша новая неделя'); assert.equal(weekText(0, 3).body, 'Вернуться можно с 10 минут. Ваш план ждёт.');
+assert.equal(weekText(1, 3).body, 'Вы продолжаете, и это главное. Внутри ваш короткий шаг на неделю.');
+assert.equal(weekText(1, 0).body, 'Вы провели 1 тренировку. Посмотрите за 20 секунд.');
+assert.equal(weekText(5, 5).body, 'Вы провели 5 тренировок. Посмотрите за 20 секунд.'); ok('тексты пушей совпадают с текстами итогов в приложении: ноль, спад и обычная неделя');
 const appNo = createApp({ db, secret: 'z'.repeat(40) }); const srvNo = http.createServer(appNo.handler); await new Promise((rs) => srvNo.listen(0, rs));
 const rNo = await fetch('http://127.0.0.1:' + srvNo.address().port + '/v1/push/key'); assert.equal((await rNo.json()).key, null); ok('без ключей VAPID push выключен, сервер работает как раньше');
 srvNo.close(); appNo.close();
