@@ -1,19 +1,31 @@
 // Forma service worker: HTML всегда с сети (правки приходят сразу), оффлайн — из кэша.
-const V="20261216-1545";
+const V="20261218-1635";
 const C = "forma-" + V;
+const NAV_MS = 3500;   // сколько ждём сервер при открытии, дальше показываем копию из кэша
 const PRE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon-180.png", "./fonts/fonts.css", "./lib/zxing.min.js", "./data/base_products.json", "./data/ru_products.json", "./fonts/onest-cyrillic-wght-normal.woff2", "./fonts/onest-latin-wght-normal.woff2"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(PRE)).catch(() => {})); });
-self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())); });
+// Старые копии удаляем, только если новая копия приложения действительно скачалась (иначе при сбое сервера офлайн-копии не останется).
+self.addEventListener("activate", e => { e.waitUntil(caches.open(C).then(c => c.match("./index.html")).then(ok => ok ? caches.keys().then(k => Promise.all(k.filter(n => n !== C).map(n => caches.delete(n)))) : null).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
   const r = e.request;
   if (r.method !== "GET" || new URL(r.url).origin !== location.origin) return;
   if (/^\/(v1\/|health$)/.test(new URL(r.url).pathname)) return;   // API и проверка живости: всегда с сети, не из кэша
   const nav = r.mode === "navigate" || /\.(html|webmanifest)$/.test(new URL(r.url).pathname);
   if (nav) {
-    e.respondWith(fetch(r, { cache: "no-store" }).then(res => { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); return res; })
-      .catch(() => caches.match(r).then(m => m || caches.match("./index.html"))));
+    // Сеть с ограничением по времени: если сервер молчит дольше NAV_MS или отвечает ошибкой (5xx, страница хостинга),
+    // открываем сохранённую копию. Ошибочные ответы в кэш не пишем, чтобы не затереть рабочую версию.
+    const cached = () => caches.match(r).then(m => m || caches.match("./index.html"));
+    const net = fetch(r, { cache: "no-store" }).then(res => {
+      if (res.ok) { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); return res; }
+      return cached().then(m => m || res);
+    });
+    e.respondWith(new Promise(resolve => {
+      let done = false; const fin = x => { if (!done && x) { done = true; clearTimeout(tm); resolve(x); } };
+      const tm = setTimeout(() => cached().then(fin), NAV_MS);
+      net.then(fin, () => cached().then(m => fin(m || Response.error())));
+    }));
   } else {
-    e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); return res; })));
+    e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => { if (res.ok) { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); } return res; })));
   }
 });
 
