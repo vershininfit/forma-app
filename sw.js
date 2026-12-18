@@ -1,8 +1,8 @@
 // Forma service worker: HTML всегда с сети (правки приходят сразу), оффлайн — из кэша.
-const V="20261218-1635";
+const V="20261218-2200";
 const C = "forma-" + V;
 const NAV_MS = 3500;   // сколько ждём сервер при открытии, дальше показываем копию из кэша
-const PRE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon-180.png", "./fonts/fonts.css", "./lib/zxing.min.js", "./data/base_products.json", "./data/ru_products.json", "./fonts/onest-cyrillic-wght-normal.woff2", "./fonts/onest-latin-wght-normal.woff2"];
+const PRE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon-180.png", "./fonts/fonts.css", "./lib/zxing.min.js", "./data/base_products.json", "./data/ru_products.json", "./fonts/onest-cyrillic-wght-normal.woff2", "./fonts/onest-latin-wght-normal.woff2", "./landing.html", "./img/landing/f_base.webp", "./img/landing/m_base.webp"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(PRE)).catch(() => {})); });
 // Старые копии удаляем, только если новая копия приложения действительно скачалась (иначе при сбое сервера офлайн-копии не останется).
 self.addEventListener("activate", e => { e.waitUntil(caches.open(C).then(c => c.match("./index.html")).then(ok => ok ? caches.keys().then(k => Promise.all(k.filter(n => n !== C).map(n => caches.delete(n)))) : null).then(() => self.clients.claim())); });
