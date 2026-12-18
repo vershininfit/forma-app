@@ -1,6 +1,8 @@
 const {open,active}=require('./lib');
 async function runOnb(p,log,shots,pick){
   pick=Object.assign({'Что нужно учесть?':'Ничего из этого'},pick||{});
+  /* с 18 дек новый человек видит посадочную страницу; анкета работает за ней (и из «Профиля»): для прогона анкеты слой снимаем */
+  await p.evaluate(()=>{const l=document.getElementById('land');if(l)l.remove()});
   let f=await active(p); await f.click('#orb'); await p.waitForTimeout(900);
   const steps=[];
   for(let s=0;s<40;s++){
