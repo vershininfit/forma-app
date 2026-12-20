@@ -187,3 +187,13 @@ CREATE TABLE IF NOT EXISTS oauth_states (
   verifier   text,
   expires_at timestamptz NOT NULL
 );
+-- что приложение сообщает для напоминаний: дни плана (0 = понедельник), время тренировки, включены ли напоминания, дата последней тренировки
+CREATE TABLE IF NOT EXISTS push_state (
+  user_id    uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  days       jsonb NOT NULL DEFAULT '[]',
+  at         text,
+  rem        boolean NOT NULL DEFAULT true,
+  last       date,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE push_state ADD COLUMN IF NOT EXISTS mins int;   -- длительность тренировки по плану, для текста «Уделите 45 минут своей форме»

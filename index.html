@@ -113,7 +113,7 @@ function build(W,seed){seed=seed||0;var pk=mk(),r=rhythm(W),soft=(r==='down'||r=
   sl.push({id:'next',soft:false,head:'Следующая неделя',sub:sub,rows:np.slice(0,3),note:tipObj?'Ваш фокус: '+G[tipObj.c].n+', '+tipObj.n+' '+tipObj.w+' сверху к плану.':null,plaque:tipObj?'Ваш фокус: '+G[tipObj.c].n+', '+tipObj.n+' '+tipObj.w+' сверху к плану.':pk(['Вы всегда можете поменять тренировки местами, чтобы план подошёл вашей неделе.','Ваш план гибкий: двигайте дни так, как удобно вам.'],seed+12),cta:'Открыть план',ghost:'Поделиться итогами'})}
  /* push */
  var rc=R.length,push;
- if(r==='zero')push={t:'Ваша новая неделя',b:'Вернуться можно с 10 минут. Ваш план ждёт.'};
+ if(r==='zero')push={t:'Ваша новая неделя',b:'Вернуться можно с 10 минут. Ваша форма ждёт.'};
  else if(r==='down')push={t:'Ваши итоги недели готовы',b:'Вы продолжаете, и это главное. Внутри ваш короткий шаг на неделю.'};
  else push={t:'Ваши итоги недели готовы',b:'Вы провели '+d+' '+pl(d,TA)+(rc?' и обновили '+rc+' '+pl(rc,REC):'')+'. Посмотрите за 20 секунд.'};
  return{state:r,slides:sl,push:push}}
@@ -838,16 +838,26 @@ var NET=(function(){
   if(!pSup()){var ios=/iP(hone|ad|od)/.test(navigator.userAgent);pSet(ios&&!navigator.standalone?"ios":"unsupported");return Promise.resolve()}
   if(Notification.permission==="denied"){pSet("denied");return Promise.resolve()}
   return navigator.serviceWorker.getRegistration().then(function(r){return r&&r.pushManager.getSubscription()}).then(function(s){
-   if(s&&Notification.permission==="granted"){pSet("on");return pSend(s)}pSet("off")}).catch(function(){pSet("off")})}
+   if(s&&Notification.permission==="granted"){pSet("on");return pSend(s).then(function(){return pState(true)})}pSet("off")}).catch(function(){pSet("off")})}
  function pSubscribe(reg,key){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(key)})}
  function pOn(){if(!pSup())return pCheck();
   return Notification.requestPermission().then(function(r){if(r!=="granted"){pSet(r==="denied"?"denied":"off");return}
    return req("GET","/v1/push/key",null,true).then(function(k){if(!k.key){pSet("nokey");return}
     return navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription().then(function(s){return s||pSubscribe(reg,k.key)}).catch(function(){
       return reg.pushManager.getSubscription().then(function(s){return s&&s.unsubscribe()}).then(function(){return pSubscribe(reg,k.key)})})}).then(function(s){
-      return req("POST","/v1/push/subscribe",{endpoint:s.endpoint,keys:s.toJSON().keys,tz:(function(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){return ""}})()}).then(function(){pSet("on")})})})}).catch(function(){pSet("err")})}
+      return req("POST","/v1/push/subscribe",{endpoint:s.endpoint,keys:s.toJSON().keys,tz:(function(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){return ""}})()}).then(function(){pSet("on");return pState(true)})})})}).catch(function(){pSet("err")})}
  function pOff(){return navigator.serviceWorker.getRegistration().then(function(r){return r&&r.pushManager.getSubscription()}).then(function(s){if(!s)return;
    return req("POST","/v1/push/unsubscribe",{endpoint:s.endpoint}).catch(function(){}).then(function(){return s.unsubscribe()})}).then(function(){pSet("off")},function(){pSet("off")})}
+ /* состояние для напоминаний на сервере: дни плана (0 = понедельник), время, включены ли напоминания, дата последней тренировки */
+ var PST=0,PSL="";
+ function pStateBody(){var pl=H.get("plan")||{},st=H.get("set")||{},hist=H.get("hist")||[],last="";
+  (Array.isArray(hist)?hist:[]).forEach(function(h){if(h&&/^\d{4}-\d{2}-\d{2}$/.test(h.d)&&h.pct!==0&&h.d>last)last=h.d});
+  var b={days:Array.isArray(pl.days)?pl.days.filter(function(x){return x>=0&&x<=6}):[],at:/^\d\d:\d\d$/.test(pl.time||"")?pl.time:"",mins:+pl.mins>=5&&+pl.mins<=240?Math.round(+pl.mins):undefined,rem:st.wRem!==false&&!!(pl.prog||(Array.isArray(pl.days)&&pl.days.length))};if(last)b.last=last;return b}
+ function pState(force){if(!on()||!H||PS!=="on")return Promise.resolve();var b=pStateBody(),k=JSON.stringify(b);if(!force&&k===PSL)return Promise.resolve();
+  return req("POST","/v1/push/state",b).then(function(){PSL=k},function(){})}
+ function pStateSoon(){clearTimeout(PST);PST=setTimeout(function(){pState()},2000)}
+ /* «Отдых окончен» при свёрнутом приложении: keepalive и «простой» запрос без предварительного CORS (токен в теле), чтобы он ушёл, даже если iOS сразу усыпит страницу */
+ function restAt(at,next){if(!on()||PS!=="on")return;load();if(!N.tok)return;try{fetch(base()+"/v1/push/rest",{method:"POST",keepalive:true,headers:{"content-type":"text/plain;charset=UTF-8"},body:JSON.stringify({token:N.tok,at:+at||0,next:String(next||"").slice(0,80)})}).catch(function(){})}catch(e){}}
  function pTest(){return req("POST","/v1/push/test",{}).then(function(r){sy({pushTest:r&&r.sent>0?"ok":"none",pushTestT:Date.now()})},function(){sy({pushTest:"err",pushTestT:Date.now()})})}
  /* ----- действия ----- */
  function claim(code,from){var rid=null;return req("POST","/v1/coach/claim",{code:code,displayName:prof().name||""}).then(function(j){
@@ -895,7 +905,7 @@ var NET=(function(){
   if(!o||o.state!==st||Date.now()-o.t>20*60000)return null;
   ls("fnet.oa",null);try{history.replaceState(null,"",location.pathname)}catch(e){}
   return req("POST","/v1/auth/oauth/finish",{state:st,code:code,deviceId:q.get("device_id")||""}).then(adopt)}
- return {api:api,oauthBack:oauthBack,on:on,refresh:refreshClients,pushOn:pOn,pushOff:pOff,pushTest:pTest,pushCheck:pCheck,init:init,claim:claim,link:link,unlink:unlink,note:note,program:program,onStore:function(k){if(k==="hist"||k==="wt"||k==="profile"||k==="nutr")schedule();if(k==="profile")ppSoon()},push:push,norm:norm,
+ return {api:api,oauthBack:oauthBack,on:on,refresh:refreshClients,pushOn:pOn,pushOff:pOff,pushTest:pTest,pushCheck:pCheck,pushState:pState,restAt:restAt,pushStatus:function(){return PS},init:init,claim:claim,link:link,unlink:unlink,note:note,program:program,onStore:function(k){if(k==="hist"||k==="wt"||k==="profile"||k==="nutr")schedule();if(k==="profile")ppSoon();if(k==="plan"||k==="set"||k==="hist")pStateSoon()},push:push,norm:norm,
   wake:function(){if(on()&&H){alive=true;connect();if(isCoachNow())refreshSoon()}},_state:function(){return N}};
 })();
 /*NET_END*/
@@ -1010,7 +1020,7 @@ function shareSheet(m){var o=document.getElementById("shsh");if(o)o.remove();
 function show(w,dirOpt,lg){if(!F[w]){return}load(w);var prev=cur,pl=LT;cur=w;LT=lg||w;uiTab();lvUpd();if(w==="work"){if(LT==="work"&&WSUB==="clients"){pend.push({t:"sub",i:0,f:"forma",from:"shell"});WSUB="work";setTimeout(flush,0)}else if(LT==="clients")WSUB="clients"}var ip=TB().indexOf(pl),iw=TB().indexOf(LT),dir=dirOpt||((ip>=0&&iw>=0&&ip!==iw)?(iw>ip?1:-1):(w==="nutr"?1:prev==="nutr"?-1:0));
  if(prev!==w){for(var k in F)if(k===w||k===prev)F[k].classList.add("tr");clearTimeout(trT);trT=setTimeout(function(){for(var k in F)F[k].classList.remove("tr")},900);
   if(dir&&F[prev]){var o=F[prev],nw=F[w];nw.style.transition="none";nw.style.transform="translateX("+(dir*28)+"px) scale(.985)";void nw.offsetWidth;nw.style.transition="";nw.style.transform="";o.style.transform="translateX("+(-dir*28)+"px) scale(.985)";setTimeout(function(){o.style.transform=""},780)}}
- for(var k in F)F[k].classList.toggle("on",k===w);post(w,{t:"show",from:ip,to:iw,fi:ip})}
+ for(var k in F)F[k].classList.toggle("on",k===w);post(w,{t:"show",from:ip,to:iw,fi:ip});if(w==="home")paskSoon()}
 function whenReady(w,fn){var n=0,t=setInterval(function(){if(ready[w]||++n>40){clearInterval(t);setTimeout(fn,300)}},80)}
 function flush(){pend=pend.filter(function(m){if(!ready.work)return true;post("work",m);return false})}
 function route(){if(FS.get("ob")!==1)return"onb";try{var u=JSON.parse(localStorage.getItem("forma.ui")||"null");if(u&&Date.now()-u.t<216e5&&["home","work","nutr","prof"].indexOf(u.tab)>=0)return u.tab}catch(e){}return"home"}
@@ -1034,7 +1044,7 @@ addEventListener("message",function(e){var m=e.data;if(!m||m.f!=="forma"||!m.fro
  if(m.from==="onb"&&typeof m.t==="string"&&/^lq-/.test(m.t)){landPost(m);return}
  switch(m.t){
   case "lvvis":lvOpen=!!m.on;lvUpd();break;case "hello":ready[m.from]=true;if(m.from==="work")flush();break;
-  case "fs":if(m.k==="live")lvUpd();bcast(m.k,m.from);try{SYNC.onStore(m.k)}catch(x){}try{NET.onStore(m.k)}catch(x){}MIR.save();break;
+  case "fs":if(m.k==="live")lvUpd();if(m.k==="plan"||m.k==="hist"||m.k==="set"||m.k==="progs")setTimeout(bdg,0);bcast(m.k,m.from);try{SYNC.onStore(m.k)}catch(x){}try{NET.onStore(m.k)}catch(x){}MIR.save();break;
   case "tab":if(m.to==="prog"){show("work");pend.push({t:"sub",i:4,f:"forma",from:"shell"});flush()}else if(m.to==="clients"){show("work",0,"clients");pend.push({t:"sub",i:2,f:"forma",from:"shell"});flush()}else if(F[m.to]){show(m.to)}break;case "lt":WSUB=m.k==="clients"?"clients":"work";if(cur==="work")LT=WSUB;break;
   case "share":if(m.dataUrl&&/^image\//.test(m.mime||""))shareSheet(m);else shareOut(m);break;
   case "story":show("work");pend.push({t:"sub",i:4,f:"forma",from:"shell"});pend.push({t:"story",off:+m.off||0,f:"forma",from:"shell"});flush();break;
@@ -1074,7 +1084,9 @@ function pushOpen(d){d=d||{};try{
    if(ok)NET.refresh(d.cid).then(fin,fin);else fin()})()}
  else if(d.k==="program"){show("work");pend.push({t:"sub",i:0,f:"forma",from:"home"});flush()}
  else if(d.k==="note"){show("home")}
- else if(d.k==="week"){show("prog")}}catch(e){}}
+ else if(d.k==="week"){show("work");pend.push({t:"sub",i:4,f:"forma",from:"shell"});pend.push({t:"story",off:0,f:"forma",from:"shell"});flush()}
+ else if(d.k==="today"){show("home")}
+ else if(d.k==="rest"){if(lvRead()){pend.push({t:"resume-live",back:LT||cur,f:"forma",from:"shell"});show("work");flush()}else show("home")}}catch(e){}}
 var bnT=0;
 function banner(title,body,d){try{var el=document.getElementById("pushBn");
  if(!el){var st=document.createElement("style");st.textContent="#pushBn{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;display:block;text-align:left;border:0;border-radius:20px;padding:12px 16px;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);box-shadow:0 8px 30px rgba(23,23,26,.16),0 0 0 .5px rgba(23,23,26,.08);font:400 14px/1.35 Onest,-apple-system,system-ui,sans-serif;color:#17171A;transform:translateY(-140%);transition:transform .45s cubic-bezier(.2,.9,.25,1);cursor:pointer;max-width:520px;margin:0 auto}#pushBn.on{transform:none}#pushBn b{display:block;font-weight:600;font-size:15px}#pushBn span{display:block;color:#5b5b63}";
@@ -1082,9 +1094,44 @@ function banner(title,body,d){try{var el=document.getElementById("pushBn");
  el.firstChild.textContent=title;el.lastChild.textContent=body;void el.offsetWidth;el.classList.add("on");clearTimeout(bnT);bnT=setTimeout(function(){el.classList.remove("on")},7000);
  el.onclick=function(){el.classList.remove("on");pushOpen(d)}}catch(e){}}
 hooks.banner=banner;hooks.pushOpen=pushOpen;
-try{if(navigator.serviceWorker)navigator.serviceWorker.addEventListener("message",function(e){var m=e.data;if(m&&m.t==="push-open")pushOpen(m.d)})}catch(x){}
+try{if(navigator.serviceWorker)navigator.serviceWorker.addEventListener("message",function(e){var m=e.data;if(m&&m.t==="push-open")pushOpen(m.d);else if(m&&m.t==="push-resub"){try{if(NET.on()&&Notification.permission==="granted")NET.pushOn()}catch(x){}}})}catch(x){}
 try{var _q=new URLSearchParams(location.search),_k=_q.get("push");if(_k){var _pd={k:_k,cid:_q.get("cid"),d:_q.get("d"),sid:_q.get("sid")};try{history.replaceState(null,"",location.pathname)}catch(x){}setTimeout(function(){pushOpen(_pd)},1200)}}catch(x){}
-window.__forma={show:show,frames:F,hooks:hooks,pushOpen:pushOpen};
+/* ----- число на иконке: «1», пока тренировка дня по плану не сделана (iOS 16.4+ на экране «Домой», нужно разрешение на уведомления) ----- */
+var BDG=-1;
+function todayDue(){try{var pl=FS.get("plan"),st=FS.get("set")||{},pg=FS.get("progs"),h=FS.get("hist"),td=todayIso();
+ if(st.wRem===false||!pl||!Array.isArray(pl.days)||pl.days.indexOf((new Date().getDay()+6)%7)<0||!pl.prog)return false;
+ var p=pg&&Array.isArray(pg.programs)?pg.programs.filter(function(x){return x&&x.id===pl.prog})[0]:null;if(!p||!(p.workouts||[]).length)return false;
+ return !(Array.isArray(h)&&h.some(function(x){return x&&x.d===td&&x.pct!==0}))}catch(e){return false}}
+function bdg(){try{if(!("setAppBadge" in navigator)||!("Notification" in window)||Notification.permission!=="granted")return;var n=todayDue()?1:0;if(n===BDG)return;BDG=n;var pr=n?navigator.setAppBadge(1):navigator.clearAppBadge();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}}
+/* ----- мягкая просьба включить напоминания: после первой тренировки, на главной, не чаще раза в 14 дней и не больше двух раз ----- */
+var PAT=0;
+function paskOk(){try{if(!NET.on()||!("Notification" in window)||!("PushManager" in window)||!navigator.serviceWorker||Notification.permission!=="default")return false;
+ var ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);if(ios&&!navigator.standalone)return false;
+ if(hooks.getSync().push!=="off")return false;var h=FS.get("hist");if(!Array.isArray(h)||!h.length||lvRead())return false;
+ var a=JSON.parse(localStorage.getItem("fnet.pask")||"null")||{n:0,t:0};return a.n<2&&Date.now()-a.t>14*864e5}catch(e){return false}}
+function paskSoon(){clearTimeout(PAT);PAT=setTimeout(function(){if(cur==="home"&&!LAND&&document.visibilityState==="visible"&&!document.getElementById("pask")&&!document.getElementById("shsh")&&paskOk())paskShow()},1600)}
+function paskShow(){try{var a=JSON.parse(localStorage.getItem("fnet.pask")||"null")||{n:0,t:0};localStorage.setItem("fnet.pask",JSON.stringify({n:a.n+1,t:Date.now()}))}catch(e){}
+ if(!document.getElementById("paskSt")){var st=document.createElement("style");st.id="paskSt";st.textContent="#pask{position:fixed;inset:0;z-index:99998;pointer-events:none;font-family:Onest,-apple-system,BlinkMacSystemFont,sans-serif;color:#17171A}#pask .pkb{position:absolute;inset:0;background:rgba(23,23,26,.38);opacity:0;transition:opacity .3s}#pask .pkp{position:absolute;left:0;right:0;bottom:-40px;max-width:430px;margin:0 auto;background:#fff;border-radius:26px 26px 0 0;padding:10px 20px calc(58px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px -12px rgba(23,23,26,.25);transform:translateY(105%);transition:transform .6s cubic-bezier(.22,1,.36,1);transition-timing-function:SPRING;text-align:center}#pask.on{pointer-events:auto}#pask.on .pkb{opacity:1}#pask.on .pkp{transform:none}#pask.off .pkp{transition:transform .32s cubic-bezier(.32,.72,0,1)}#pask .pkg{width:38px;height:4px;border-radius:2px;background:rgba(23,23,26,.14);margin:0 auto 18px}#pask .pkn{display:flex;gap:10px;align-items:flex-start;text-align:left;margin:0 4px 22px;padding:12px 14px;border-radius:20px;background:#F4F4F6;box-shadow:0 0 0 .5px rgba(23,23,26,.06)}#pask .pkn img{width:38px;height:38px;border-radius:9px;flex:none}#pask .pkn div{min-width:0;flex:1;font:400 14px/1.35 Onest,-apple-system,sans-serif}#pask .pkn p{display:flex;justify-content:space-between;margin:0 0 1px;font-size:12px;color:#8E8E98}#pask .pkn b{display:block;font-weight:600}#pask .pkn>div>span{color:#55555E}#pask .pkn p span{color:#8E8E98}#pask h4{margin:0 0 8px;font:400 22px/1.2 Georgia,serif}#pask .pks{margin:0 8px 20px;font:400 14px/1.4 Onest,-apple-system,sans-serif;color:#8E8E98}#pask button{display:block;width:100%;height:52px;border:0;border-radius:99px;font:400 16px Onest,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .2s cubic-bezier(.22,1,.36,1)}#pask button:active{transform:scale(.97)}#pask .pky{background:#E0572F;color:#fff}#pask .pkx{background:none;color:#55555E;margin-top:4px}@media (prefers-reduced-motion:reduce){#pask .pkp{transition:transform .01s}}".replace("SPRING","linear(0,0.027,0.096,0.188,0.293,0.4,0.503,0.598,0.684,0.758,0.82,0.872,0.913,0.946,0.971,0.989,1.002,1.011,1.016,1.019,1.02,1.02,1.018,1.016,1.014,1.012,1.01,1.008,1.007,1.005,1.004,1.003,1.002,1.001,1.001,1,1)");document.head.appendChild(st)}
+ var tm="",mn=0;try{var pl=FS.get("plan");if(pl&&/^\d\d:\d\d$/.test(pl.time||""))tm=pl.time;if(pl&&+pl.mins>=5&&+pl.mins<=240)mn=Math.round(+pl.mins)}catch(e){}
+ var pw=function(n){var a=n%100,b=n%10;return a>10&&a<20?"минут":b===1?"минуту":b>=2&&b<=4?"минуты":"минут"},esc2=function(x){return String(x).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
+ var pv=mn?(tm?"В "+tm+" уделите ":"Уделите ")+mn+" "+pw(mn)+" своей форме 💚":(tm?"Тренировка в "+tm+". ":"")+"Ваша форма ждёт 💚";
+ var d=document.createElement("div");d.id="pask";d.setAttribute("role","dialog");d.setAttribute("aria-modal","true");d.setAttribute("aria-label","Напоминания о тренировках");
+ d.innerHTML='<div class="pkb"></div><div class="pkp"><div class="pkg"></div><div class="pkn" aria-hidden="true"><img alt="" src="icons/icon-192.png"><div><p><span>Forma</span><span>сейчас</span></p><b>Сегодня по плану</b><span>'+esc2(pv)+'</span></div></div><h4>Напоминать о тренировках?</h4><p class="pks">Только в дни по плану, не чаще раза в день.</p><button type="button" class="pky">Включить</button><button type="button" class="pkx">Не сейчас</button></div>';
+ document.body.appendChild(d);requestAnimationFrame(function(){requestAnimationFrame(function(){d.classList.add("on")})});
+ var cl=function(){d.classList.add("off");d.classList.remove("on");setTimeout(function(){d.remove()},360)};
+ d.querySelector(".pkb").onclick=cl;d.querySelector(".pkx").onclick=cl;
+ d.querySelector(".pky").onclick=function(){var r;try{r=NET.pushOn()}catch(e){}cl();Promise.resolve(r).then(function(){BDG=-1;bdg()},function(){})}}
+/* ----- «Отдых окончен», когда приложение свёрнуто: сервер присылает push в момент конца отдыха ----- */
+var RSET=0;
+function restNext(s){try{for(var i=0;i<s.ex.length;i++){var x=s.ex[i];if(x&&Array.isArray(x.sets)&&x.sets.some(function(z){return z&&!z.done})){var c=(window.FCAT||[]).filter(function(q){return q.id===x.id})[0];return c?c.n:""}}}catch(e){}return ""}
+function restBg(hidden){try{if(!NET.on())return;if(hidden){var s=lvRead();if(s&&!s.paused&&s.rt&&+s.rt.end>Date.now()+3000){NET.restAt(+s.rt.end,restNext(s));RSET=1}}else if(RSET){RSET=0;NET.restAt(0)}}catch(e){}}
+document.addEventListener("visibilitychange",function(){restBg(document.visibilityState==="hidden");if(document.visibilityState==="visible"){BDG=-1;bdg()}});
+addEventListener("pagehide",function(){restBg(true)});
+/* ----- ярлыки иконки (Android: долгое нажатие на иконку): ?go=train / ?go=meal ----- */
+try{var _go=new URLSearchParams(location.search).get("go");if(_go==="train"||_go==="meal"){try{history.replaceState(null,"",location.pathname)}catch(x){}
+ setTimeout(function(){if(route()==="onb")return;if(_go==="train")show("work");else{show("nutr");whenReady("nutr",function(){post("nutr",{t:"addmeal"})})}},900)}}catch(x){}
+setTimeout(bdg,1500);
+window.__forma={show:show,frames:F,hooks:hooks,pushOpen:pushOpen,bdg:bdg,todayDue:todayDue,paskShow:paskShow,paskOk:paskOk,restBg:restBg};
 /* ----- установка на экран «Домой» (подсказки для Safari) ----- */
 (function(){try{var h=document.head,add=function(t,a){var e=document.createElement(t);for(var k in a)e.setAttribute(k,a[k]);h.appendChild(e)};
  var vp=h.querySelector('meta[name="viewport"]');if(vp){if(!/viewport-fit/.test(vp.content))vp.content=vp.content+(vp.content?",":"")+"viewport-fit=cover"}else add("meta",{name:"viewport",content:"width=device-width,initial-scale=1,viewport-fit=cover"});
@@ -1098,5 +1145,7 @@ window.__forma={show:show,frames:F,hooks:hooks,pushOpen:pushOpen};
 </script>
 
 <script>(function(){if(!("serviceWorker" in navigator))return;var t0=Date.now(),upd=false,had=!!navigator.serviceWorker.controller;
-navigator.serviceWorker.register("sw.js").then(function(r){var chk=function(){try{r.update()}catch(e){}};chk();setInterval(chk,600000);document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){chk();if(upd)location.reload()}})});
+navigator.serviceWorker.register("sw.js").then(function(r){var chk=function(){try{r.update()}catch(e){}};chk();setInterval(chk,600000);document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){chk();if(upd&&!live())location.reload()}})});
+/* новая версия не перезагружает приложение посреди тренировки: ждём, пока тренировка закончится */
+function live(){try{var v=JSON.parse(localStorage.getItem("forma.live")||"null");return !!(v&&typeof v==="object"&&+v.t0>0&&Date.now()-v.t0<216e5)}catch(e){return false}}
 navigator.serviceWorker.addEventListener("controllerchange",function(){if(!had){had=true;return}if(Date.now()-t0<6000)location.reload();else upd=true})})();</script></body></html>

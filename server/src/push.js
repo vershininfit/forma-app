@@ -14,3 +14,16 @@ export function makePush({ publicKey, privateKey, subject = 'mailto:admin@exampl
     },
   };
 }
+
+// Declarative Web Push (Safari 18.4+, приложение на экране «Домой»): уведомление описано в самом сообщении,
+// iOS показывает его даже без service worker. Наш service worker всё равно получает событие и показывает то же самое.
+// Остальные браузеры читают те же поля верхнего уровня, как раньше. Нужен полный адрес приложения (PUBLIC_URL).
+export function declarative(p, appUrl) {
+  if (!appUrl || !p || !p.title) return p;
+  const base = appUrl.replace(/\/+$/, '') + '/';
+  let nav; try { nav = new URL(p.url || './', base).href; } catch { return p; }
+  const n = { title: String(p.title).slice(0, 80), body: String(p.body || '').slice(0, 200), navigate: nav, lang: 'ru', dir: 'ltr' };
+  if (p.tag) n.tag = p.tag;
+  if (Number.isInteger(p.badge) && p.badge >= 0) n.app_badge = String(p.badge);
+  return { web_push: 8030, notification: n, ...p };
+}

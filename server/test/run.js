@@ -5,7 +5,8 @@ import { WebSocket } from 'ws';
 import { createApp } from '../src/app.js';
 import { memDb, pgPool } from '../src/db.js';
 import { hashCode } from '../src/auth.js';
-import { weekText } from '../src/sched.js';
+import { weekText, remindHour, todayText } from '../src/sched.js';
+import { declarative } from '../src/push.js';
 
 // TEST_DATABASE_URL=postgres://... прогоняет те же проверки на настоящем PostgreSQL (схема пересоздаётся)
 let db;
@@ -291,13 +292,67 @@ pushed.length = 0; await app.tick(new Date('2026-12-19T21:20:00Z')); assert.equa
 pushed.length = 0; await app.tick(new Date('2026-12-20T04:00:00Z'));   // воскресенье 07:00 по Москве
 assert.equal(pushed.length, 1); assert.equal(pushed[0].s.endpoint, EP('t1')); assert.equal(pushed[0].p.body, 'Посмотрите за 20 секунд.'); ok('если сервер не знает тренировок человека, текст нейтральный; подписка без пояса считается по Москве');
 pushed.length = 0; await app.tick(new Date('2026-12-16T04:00:00Z')); await app.tick(new Date('2026-12-20T05:00:00Z')); assert.equal(pushed.length, 0); ok('в другие дни и часы итоги не отправляются');
-assert.equal(weekText(0, 3).title, 'Ваша новая неделя'); assert.equal(weekText(0, 3).body, 'Вернуться можно с 10 минут. Ваш план ждёт.');
+assert.equal(weekText(0, 3).title, 'Ваша новая неделя'); assert.equal(weekText(0, 3).body, 'Вернуться можно с 10 минут. Ваша форма ждёт.');
 assert.equal(weekText(1, 3).body, 'Вы продолжаете, и это главное. Внутри ваш короткий шаг на неделю.');
 assert.equal(weekText(1, 0).body, 'Вы провели 1 тренировку. Посмотрите за 20 секунд.');
 assert.equal(weekText(5, 5).body, 'Вы провели 5 тренировок. Посмотрите за 20 секунд.'); ok('тексты пушей совпадают с текстами итогов в приложении: ноль, спад и обычная неделя');
 const appNo = createApp({ db, secret: 'z'.repeat(40) }); const srvNo = http.createServer(appNo.handler); await new Promise((rs) => srvNo.listen(0, rs));
 const rNo = await fetch('http://127.0.0.1:' + srvNo.address().port + '/v1/push/key'); assert.equal((await rNo.json()).key, null); ok('без ключей VAPID push выключен, сервер работает как раньше');
 srvNo.close(); appNo.close();
+
+// 13д. напоминания «Сегодня по плану» и «Ваш план ждёт» (пояс Владивостока: UTC+10, 18:00 местного = 08:00 UTC)
+{
+const st = (o) => api('POST', '/v1/push/state', M2.token, o);
+const tickN = async (iso) => { pushed.length = 0; await app.tick(new Date(iso)); return pushed.filter((x) => x.s.endpoint === EP('wk1') || x.s.endpoint === EP('wk2')); };
+await db.query("DELETE FROM sessions WHERE user_id=$1", [M2.userId]);
+assert.equal((await st({ days: [0, 2, 4, 9, 'x', 2], at: '19:00', mins: 45, rem: true, last: '2026-12-19' })).s, 200);
+assert.deepEqual((await db.query('SELECT days FROM push_state WHERE user_id=$1', [M2.userId])).rows[0].days, [0, 2, 4]); ok('состояние напоминаний: лишние и неверные дни отброшены');
+assert.equal((await tickN('2026-12-21T07:00:00Z')).length, 0); ok('за два часа до тренировки напоминания нет');
+let pp = await tickN('2026-12-21T08:10:00Z');
+assert.equal(pp.length, 2); assert.equal(pp[0].p.title, 'Сегодня по плану'); assert.equal(pp[0].p.body, 'В 19:00 уделите 45 минут своей форме 💚'); assert.equal(pp[0].p.badge, 1); ok('в день плана за час до тренировки приходит «Сегодня по плану» на все устройства');
+assert.equal((await tickN('2026-12-21T08:40:00Z')).length, 0); ok('повторная проверка в тот же час напоминание не дублирует');
+assert.equal((await tickN('2026-12-22T08:10:00Z')).length, 0); ok('в день без тренировки по плану напоминания нет');
+await st({ days: [0, 2, 4], at: '19:00', last: '2026-12-23' });
+assert.equal((await tickN('2026-12-23T08:10:00Z')).length, 0); ok('если сегодня уже тренировался, напоминания нет');
+await api('POST', '/v1/sync', M2.token, { sessions: [{ id: 'rm-a', d: '2026-12-25', wn: 'A', pct: 60 }] }); await wait(80);
+assert.equal((await tickN('2026-12-25T08:10:00Z')).length, 0); ok('тренировка, пришедшая синхронизацией, тоже отменяет напоминание');
+await st({ days: [0, 2, 4], at: '19:00', last: '2026-12-01' });
+assert.equal((await db.query('SELECT last::text FROM push_state WHERE user_id=$1', [M2.userId])).rows[0].last, '2026-12-23'); ok('дата последней тренировки назад не откатывается');
+await db.query("DELETE FROM sessions WHERE user_id=$1", [M2.userId]);
+pp = await tickN('2026-12-27T08:10:00Z');   // воскресенье, не день плана, 4 дня без тренировок
+assert.equal(pp.length, 2); assert.equal(pp[0].p.title, 'Ваша форма ждёт'); assert.equal(pp[0].p.body, 'Вернуться можно с 10 минут.'); ok('после 4 дней паузы приходит мягкое «Ваша форма ждёт»');
+assert.equal((await tickN('2026-12-29T08:10:00Z')).length, 0); ok('о той же паузе второй раз не напоминает');
+pp = await tickN('2026-12-30T08:10:00Z'); assert.equal(pp.length, 2); assert.equal(pp[0].p.title, 'Сегодня по плану'); ok('в день плана во время паузы — обычное напоминание');
+await st({ days: [0, 1, 2, 3, 4, 5, 6], at: 'bad', rem: false, last: '2026-12-30' });
+assert.equal((await tickN('2026-12-31T08:10:00Z')).length, 0); ok('напоминания выключены в приложении — пушей нет');
+await st({ days: [6], at: '08:00', rem: true, last: '2027-01-02' });
+pp = await tickN('2027-01-02T21:00:00Z'); assert.equal(pp.length, 2); assert.equal(pp[0].p.tag, 'week');   // воскресенье 07:00: итоги недели
+assert.equal((await tickN('2027-01-02T22:10:00Z')).length, 0); ok('не больше одного пуша в день: в воскресенье итоги недели заменяют напоминание');
+assert.equal(remindHour('07:30'), 7); assert.equal(remindHour('23:00'), 21); assert.equal(remindHour(null), 18); assert.equal(todayText(null).body, 'Ваша форма ждёт 💚'); assert.equal(todayText('07:00', 21).body, 'В 07:00 уделите 21 минуту своей форме 💚'); assert.equal(todayText(null, 20).body, 'Уделите 20 минут своей форме 💚'); assert.equal(todayText('19:00', 999).body, 'Тренировка в 19:00. Ваша форма ждёт 💚'); ok('час напоминания: за час до тренировки, с 7:00 до 21:00');
+assert.equal((await api('POST', '/v1/push/state', null, { days: [1] })).s, 401); ok('без входа состояние не принимается');
+}
+// 13е. «Отдых окончен» при свёрнутом приложении
+{
+pushed.length = 0;
+assert.equal((await api('POST', '/v1/push/rest', M2.token, { at: Date.now() + 1700, next: '  Складка\n(V-up)  ' })).b.set, true);
+await wait(2100); let rp = pushed.filter((x) => x.p.tag === 'rest');
+assert.equal(rp.length, 2); assert.equal(rp[0].p.title, 'Отдых окончен'); assert.equal(rp[0].p.body, 'Дальше: Складка (V-up)'); ok('push «Отдых окончен» приходит в момент конца отдыха');
+pushed.length = 0; await api('POST', '/v1/push/rest', M2.token, { at: Date.now() + 1700 }); await api('POST', '/v1/push/rest', M2.token, { at: 0 });
+await wait(2100); assert.equal(pushed.filter((x) => x.p.tag === 'rest').length, 0); ok('вернулся в приложение — push об отдыхе отменён');
+assert.equal((await api('POST', '/v1/push/rest', M2.token, { at: Date.now() + 3600e3 })).b.set, false); assert.equal((await api('POST', '/v1/push/rest', M2.token, { at: Date.now() - 5 })).b.set, false); ok('слишком далёкое или прошедшее время отдыха не планируется');
+const rr = await fetch(base + '/v1/push/rest', { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ token: M2.token, at: Date.now() + 60e3 }) });
+assert.equal(rr.status, 200); assert.equal((await rr.json()).set, true); assert.equal(app._rest.size, 1); ok('простой запрос с токеном в теле (keepalive при сворачивании) принимается');
+assert.equal((await fetch(base + '/v1/push/rest', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ token: 'bad', at: Date.now() + 60e3 }) })).status, 401); ok('с чужим токеном — 401');
+await api('POST', '/v1/push/rest', M2.token, { at: 0 });
+assert.equal(app._rest.size, 0);
+}
+// 13ж. Declarative Web Push: формат сообщения для Safari 18.4+
+{
+const d = declarative({ k: 'today', title: 'Сегодня по плану', body: 'В 19:00 уделите 45 минут своей форме 💚', tag: 'today', url: './?push=today', badge: 1 }, 'https://appforma.pro/');
+assert.equal(d.web_push, 8030); assert.equal(d.notification.navigate, 'https://appforma.pro/?push=today'); assert.equal(d.notification.app_badge, '1'); assert.equal(d.notification.title, 'Сегодня по плану');
+assert.equal(d.title, 'Сегодня по плану'); assert.equal(d.k, 'today'); ok('Declarative Web Push: уведомление описано в сообщении, старые поля на месте для service worker и Android');
+assert.equal(declarative({ title: 'x' }, '').web_push, undefined); assert.equal(declarative({ title: 'x', url: './' }, 'https://a.b/app').notification.navigate, 'https://a.b/app/'); ok('без адреса приложения формат прежний; адрес с подпапкой учитывается');
+}
 
 { // 13а. вход без платных SMS: Telegram-бот, VK ID, Яндекс ID, анкета по номеру
 const HOOK = '/v1/tg/hook/' + 'S'.repeat(24);

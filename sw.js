@@ -1,5 +1,5 @@
 // Forma service worker: HTML всегда с сети (правки приходят сразу), оффлайн — из кэша.
-const V="20261220-1300";
+const V="20261220-1600";
 const C = "forma-" + V;
 const NAV_MS = 3500;   // сколько ждём сервер при открытии, дальше показываем копию из кэша
 const PRE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon-180.png", "./fonts/fonts.css", "./lib/zxing.min.js", "./data/base_products.json", "./data/ru_products.json", "./fonts/onest-cyrillic-wght-normal.woff2", "./fonts/onest-latin-wght-normal.woff2", "./landing.html", "./img/landing/f_base.webp", "./img/landing/m_base.webp"];
@@ -29,14 +29,21 @@ self.addEventListener("fetch", e => {
   }
 });
 
-/* Push: уведомление всегда показываем (iOS требует). Нажатие открывает приложение на нужном экране. */
+/* Push: уведомление всегда показываем (iOS требует). Нажатие открывает приложение на нужном экране.
+   Сообщение может быть в формате Declarative Web Push (Safari 18.4+): {web_push:8030, notification:{title, body, navigate, app_badge}, ...старые поля}.
+   Тогда показываем то же уведомление сами: так одинаково и на iOS, и в Chrome на Android. */
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: "Forma", body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(String(d.title || "Forma").slice(0, 80), {
-    body: String(d.body || "").slice(0, 200), tag: d.tag || undefined, renotify: !!d.tag,
+  const n = d && d.notification && typeof d.notification === "object" ? d.notification : {};
+  const title = String(d.title || n.title || "Forma").slice(0, 80), body = String(d.body || n.body || "").slice(0, 200), tag = d.tag || n.tag || undefined;
+  if (!d.url && n.navigate) d.url = n.navigate;
+  const badge = d.badge != null ? +d.badge : (n.app_badge != null ? +n.app_badge : NaN);
+  const setBadge = () => { try { if (isFinite(badge) && self.navigator.setAppBadge) return (badge > 0 ? self.navigator.setAppBadge(badge) : self.navigator.clearAppBadge()).catch(() => {}); } catch (_) {} };
+  e.waitUntil(Promise.all([self.registration.showNotification(title, {
+    body, tag, renotify: !!tag, lang: "ru",
     icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", data: d
-  }));
+  }), setBadge()]));
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
@@ -48,4 +55,8 @@ self.addEventListener("notificationclick", e => {
     }
     return self.clients.openWindow(url);
   }));
+});
+/* подписку обновил браузер: новая подписка уйдёт на сервер при следующем открытии приложения (проверка в профиле и при запуске) */
+self.addEventListener("pushsubscriptionchange", e => {
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => list.forEach(c => c.postMessage({ t: "push-resub" }))));
 });

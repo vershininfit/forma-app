@@ -1,4 +1,5 @@
 import { makeScheduler, validTz } from './sched.js';
+import { declarative } from './push.js';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { signToken, readToken, checkCode, inviteCode, Limiter } from './auth.js';
@@ -17,9 +18,10 @@ class HttpError extends Error {
 }
 const bad = (code, extra) => new HttpError(400, code, extra);
 
-export function createApp({ db, secret, trustProxy = false, log = () => {}, sms = { send: async () => {} }, demo = null, smsDailyCap = 500, phoneAuth = false, push = null, origins = null, login = {} }) {
+export function createApp({ db, secret, trustProxy = false, log = () => {}, sms = { send: async () => {} }, demo = null, smsDailyCap = 500, phoneAuth = false, push = null, origins = null, login = {}, appUrl = '' }) {
   if (!secret || secret.length < 32) throw new Error('SECRET must be at least 32 chars');
   const lim = new Limiter();
+  const restT = new Map();   // таймеры «Отдых окончен» по пользователю
   const sockets = new Map();             // userId -> Set<ws>
   const sweeper = setInterval(() => lim.sweep(), 600e3); sweeper.unref?.();
 
@@ -45,6 +47,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   // push: не блокирует ответ, ошибки не ломают запрос. Мёртвые подписки удаляются.
   async function notify(to, payload) {
     if (!push) return 0;
+    payload = declarative(payload, appUrl);
     let subs; try { subs = (await db.query('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id=$1', [to])).rows; } catch { return 0; }
     let n = 0;
     await Promise.all(subs.map(async (s) => {
@@ -291,6 +294,34 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     if (!lim.hit('ptest:' + u.id, 5, 600e3)) throw new HttpError(429, 'rate_limited');
     const n = await notify(u.id, { k: 'test', title: 'Forma', body: 'Уведомления работают', tag: 'test', url: './' });
     return { ok: true, sent: n };
+  });
+  // состояние для напоминаний: дни плана (0 = понедельник), время тренировки, включены ли напоминания, дата последней тренировки
+  route('POST', /^\/v1\/push\/state$/, async ({ req, body }) => {
+    const u = await auth(req); body = body || {};
+    if (!lim.hit('pstate:' + u.id, 60, 600e3)) throw new HttpError(429, 'rate_limited');
+    const days = Array.isArray(body.days) ? [...new Set(body.days.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort() : [];
+    const at = typeof body.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.at) ? body.at : null;
+    const last = typeof body.last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.last) && !isNaN(Date.parse(body.last)) ? body.last : null;
+    const rem = body.rem !== false, mins = Number.isInteger(body.mins) && body.mins >= 5 && body.mins <= 240 ? body.mins : null;
+    await db.query('INSERT INTO push_state(user_id, days, at, rem, last, mins, updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT (user_id) DO UPDATE SET days=EXCLUDED.days, at=EXCLUDED.at, rem=EXCLUDED.rem, mins=EXCLUDED.mins, last=GREATEST(EXCLUDED.last, push_state.last), updated_at=now()', [u.id, JSON.stringify(days), at, rem, last, mins]);
+    return { ok: true };
+  });
+  // «Отдых окончен», когда приложение свёрнуто: приложение сообщает время конца отдыха, сервер присылает push в этот момент.
+  // at: время конца отдыха (мс с 1970), 0 — отменить. Таймеры в памяти: перезапуск сервера их сбрасывает (отдых короткий).
+  route('POST', /^\/v1\/push\/rest$/, async ({ req, body }) => {
+    // токен можно прислать в теле: тогда запрос «простой» (text/plain, без заголовка Authorization), браузер не делает
+    // предварительный CORS-запрос и успевает отправить его keepalive-запросом в момент, когда iOS сворачивает приложение
+    body = body || {};
+    const u = req.headers.authorization ? await auth(req) : await userFromToken(typeof body.token === 'string' ? body.token : '');
+    if (!u) throw new HttpError(401, 'unauthorized');
+    if (!lim.hit('prest:' + u.id, 120, 600e3)) throw new HttpError(429, 'rate_limited');
+    clearTimeout(restT.get(u.id)); restT.delete(u.id);
+    const at = Number(body.at) || 0, ms = at - Date.now();
+    if (!push || !(ms > 1500 && ms < 20 * 60e3)) return { ok: true, set: false };
+    const next = typeof body.next === 'string' ? body.next.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    const t = setTimeout(() => { restT.delete(u.id); notify(u.id, { k: 'rest', title: 'Отдых окончен', body: next ? 'Дальше: ' + next : 'Пора к следующему подходу.', tag: 'rest', url: './?push=rest' }).catch(() => {}); }, ms);
+    t.unref && t.unref(); restT.set(u.id, t);
+    return { ok: true, set: true };
   });
   route('POST', /^\/v1\/push\/unsubscribe$/, async ({ req, body }) => {
     const u = await auth(req);
@@ -612,5 +643,5 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   }
 
   const sched = makeScheduler({ db, notify, log });
-  return { handler, attachWs, emitTx, kick, notify, tick: sched.tick, close: () => clearInterval(sweeper), _lim: lim };
+  return { handler, attachWs, emitTx, kick, notify, tick: sched.tick, close: () => { clearInterval(sweeper); for (const t of restT.values()) clearTimeout(t); restT.clear(); }, _lim: lim, _rest: restT };
 }

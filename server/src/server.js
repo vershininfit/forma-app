@@ -22,7 +22,7 @@ const login = {
     yandex: YANDEX_CLIENT_ID && YANDEX_CLIENT_SECRET ? { clientId: YANDEX_CLIENT_ID, clientSecret: YANDEX_CLIENT_SECRET } : null,
   },
 };
-const app = createApp({ db, push, origins, login, secret: SECRET, trustProxy: TRUST_PROXY === '1', phoneAuth: PHONE_AUTH === '1', log: (...a) => console.error(...a) });
+const app = createApp({ db, push, origins, login, appUrl: PUBLIC_URL || '', secret: SECRET, trustProxy: TRUST_PROXY === '1', phoneAuth: PHONE_AUTH === '1', log: (...a) => console.error(...a) });
 const server = http.createServer(app.handler);
 app.attachWs(server);
 server.listen(+PORT, () => console.log('forma-backend на порту ' + PORT));

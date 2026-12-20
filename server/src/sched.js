@@ -1,5 +1,8 @@
-// Рассылки по расписанию. Сейчас одна: «Итоги недели», воскресенье 07:00 по часовому поясу человека.
-// Тон по правилам Forma: прогресс хвалим, спад не обсуждаем, предлагаем самый короткий шаг.
+// Рассылки по расписанию, всё по часовому поясу человека и не больше одной в день:
+//  «Итоги недели» — воскресенье 07:00;
+//  «Сегодня по плану» — в день тренировки по плану, за час до её времени, если сегодня ещё не тренировался;
+//  «Ваша форма ждёт» — один раз за паузу, если тренировки не было 4 дня и больше (в тот же час, что и напоминание).
+// Тон по правилам Forma: прогресс хвалим, спад и пропуски не обсуждаем, предлагаем самый короткий шаг.
 
 const DEFAULT_TZ = 'Europe/Moscow';   // старые подписки без пояса: приложение и так считает «сегодня» по Москве
 
@@ -25,10 +28,30 @@ const plural = (n, a, b, c) => { const m = n % 100, k = n % 10; return m >= 11 &
 export function weekText(n, prev) {
   const url = './?push=week', tag = 'week', ready = 'Ваши итоги недели готовы';
   if (n == null) return { title: ready, body: 'Посмотрите за 20 секунд.', tag, url };
-  if (n === 0) return { title: 'Ваша новая неделя', body: 'Вернуться можно с 10 минут. Ваш план ждёт.', tag, url };
+  if (n === 0) return { title: 'Ваша новая неделя', body: 'Вернуться можно с 10 минут. Ваша форма ждёт.', tag, url };
   if (n < prev) return { title: ready, body: 'Вы продолжаете, и это главное. Внутри ваш короткий шаг на неделю.', tag, url };
   return { title: ready, body: 'Вы провели ' + n + ' ' + plural(n, 'тренировку', 'тренировки', 'тренировок') + '. Посмотрите за 20 секунд.', tag, url };
 }
+
+// Напоминания. time: время тренировки по плану «ЧЧ:ММ»; at: время тренировки для текста
+// «форма» — и название, и цель: только там, где это вдохновляет, без упрёков
+export function todayBody(time, mins) {
+  const m = Number.isInteger(mins) && mins >= 5 && mins <= 240 ? mins : 0;
+  if (m) return (time ? 'В ' + time + ' уделите ' : 'Уделите ') + m + ' ' + plural(m, 'минуту', 'минуты', 'минут') + ' своей форме 💚';
+  return (time ? 'Тренировка в ' + time + '. ' : '') + 'Ваша форма ждёт 💚';
+}
+export function todayText(time, mins) {
+  return { k: 'today', title: 'Сегодня по плану', body: todayBody(time, mins), tag: 'today', url: './?push=today', badge: 1 };
+}
+export function backText() {
+  return { k: 'today', title: 'Ваша форма ждёт', body: 'Вернуться можно с 10 минут.', tag: 'today', url: './?push=today', badge: 1 };
+}
+// Час напоминания: за час до тренировки, но не раньше 7:00 и не позже 21:00
+export function remindHour(time) {
+  const h = /^([01]\d|2[0-3]):[0-5]\d$/.test(time || '') ? +time.slice(0, 2) : 19;
+  return Math.min(21, Math.max(7, h - 1));
+}
+export const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 
 export function makeScheduler({ db, notify, log = () => {} }) {
   // Тренировки с выполнением больше 0% между датами from..to включительно
@@ -46,6 +69,7 @@ export function makeScheduler({ db, notify, log = () => {} }) {
         if (lp.wd !== 0 || lp.hour !== 7) continue;                    // только воскресенье, с 07:00 до 07:59 местного времени
         const mark = await db.query("INSERT INTO push_sent(user_id, kind, key) VALUES($1, 'week', $2) ON CONFLICT DO NOTHING RETURNING key", [r.user_id, lp.date]);
         if (!mark.rows.length) continue;                               // за эту неделю уже отправляли
+        await db.query("INSERT INTO push_sent(user_id, kind, key) VALUES($1, 'day', $2) ON CONFLICT DO NOTHING", [r.user_id, lp.date]);
         const any = (await db.query('SELECT 1 FROM sessions WHERE user_id=$1 LIMIT 1', [r.user_id])).rows.length > 0;
         const monday = shiftDate(lp.date, -6);
         const n = any ? await countSessions(r.user_id, monday, lp.date) : null;
@@ -56,7 +80,38 @@ export function makeScheduler({ db, notify, log = () => {} }) {
     return sent;
   }
 
+  // «Сегодня по плану» и «Ваша форма ждёт». Состояние присылает приложение (/v1/push/state): дни плана (0 = понедельник),
+  // время тренировки, включены ли напоминания и дата последней тренировки.
+  async function reminders(now) {
+    const rows = (await db.query("SELECT s.user_id, s.days, s.at, s.mins, s.last::text AS last, COALESCE((SELECT tz FROM push_subs p WHERE p.user_id=s.user_id AND p.tz IS NOT NULL ORDER BY created_at DESC LIMIT 1), $1) AS tz FROM push_state s WHERE s.rem AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id=s.user_id)", [DEFAULT_TZ])).rows;
+    let sent = 0;
+    for (const r of rows) {
+      try {
+        const tz = validTz(r.tz) ? r.tz : DEFAULT_TZ, lp = localParts(tz, now);
+        if (lp.hour !== remindHour(r.at)) continue;
+        const days = Array.isArray(r.days) ? r.days : [], dow = (lp.wd + 6) % 7;      // 0 = понедельник, как в приложении
+        if (r.last && r.last >= lp.date) continue;                                    // сегодня уже тренировался
+        const synced = (await db.query('SELECT 1 FROM sessions WHERE user_id=$1 AND d=$2::date AND COALESCE((payload->>\'pct\')::numeric,0)>0 LIMIT 1', [r.user_id, lp.date])).rows.length > 0;
+        if (synced) continue;
+        const pause = r.last && dayDiff(r.last, lp.date) >= 4;
+        let kind = null;
+        if (pause) kind = 'back'; else if (days.includes(dow)) kind = 'today';
+        if (!kind) continue;
+        if (kind === 'back' && (await db.query("SELECT 1 FROM push_sent WHERE user_id=$1 AND kind='back' AND key=$2", [r.user_id, r.last])).rows.length) {
+          if (!days.includes(dow)) continue;                                          // о паузе уже напоминали; в день плана — обычное напоминание
+          kind = 'today';
+        }
+        // не больше одной рассылки в день (итоги недели в воскресенье тоже считаются)
+        const day = await db.query("INSERT INTO push_sent(user_id, kind, key) VALUES($1, 'day', $2) ON CONFLICT DO NOTHING RETURNING key", [r.user_id, lp.date]);
+        if (!day.rows.length) continue;
+        if (kind === 'back') await db.query("INSERT INTO push_sent(user_id, kind, key) VALUES($1, 'back', $2) ON CONFLICT DO NOTHING", [r.user_id, r.last]);
+        sent += await notify(r.user_id, kind === 'back' ? backText() : todayText(r.at, r.mins));
+      } catch (e) { log('reminder push', e && e.message); }
+    }
+    return sent;
+  }
+
   // Вызывается раз в несколько минут. Повторный вызов в тот же час ничего не дублирует.
-  async function tick(now = new Date()) { return { week: await weekly(now) }; }
+  async function tick(now = new Date()) { const week = await weekly(now); return { week, today: await reminders(now) }; }
   return { tick };
 }
