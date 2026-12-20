@@ -1,0 +1,20 @@
+{
+  "name": "forma-reviews",
+  "version": "1.0.0",
+  "description": "",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node test/run.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "miniflare": "^3.20250718.3"
+  },
+  "private": true,
+  "type": "module"
+}
