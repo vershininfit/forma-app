@@ -152,6 +152,16 @@ CREATE TABLE IF NOT EXISTS push_subs (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+-- часовой пояс устройства (IANA), нужен для рассылок по местному времени
+ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS tz text;
+-- что уже отправлено по расписанию: одна строка на пользователя, вид рассылки и дату, повтор невозможен
+CREATE TABLE IF NOT EXISTS push_sent (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind    text NOT NULL,
+  key     text NOT NULL,
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, kind, key)
+);
 
 -- ===== Вход без платных SMS: Telegram-бот, VK ID, Яндекс ID; анкета хранится по номеру телефона =====
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pprofile    jsonb;          -- анкета: имя, пол, дата рождения, рост, вес, цель, уровень, оборудование, ограничения, тренер
