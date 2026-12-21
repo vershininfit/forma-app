@@ -4,9 +4,12 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { signToken, readToken, checkCode, inviteCode, Limiter } from './auth.js';
 import { installLogin } from './login.js';
+import { installMirror } from './mirror.js';
+import { installTelegram } from './tg.js';
+import { installReviews } from './reviews.js';
 
 const TOKEN_TTL = 60 * 24 * 3600;        // 60 дней, обновляется при каждом заходе в /v1/me
-const MAX_BODY = 512 * 1024;
+const MAX_BODY = 1024 * 1024;     // синхронизация устройств: документ программ до 300 КБ, питание до 400 КБ
 const MAX_DOC = 200 * 1024;
 const DOC_LIMIT = { nutr: 60 * 1024, nsum: 40 * 1024 };   // питание: только итоги по дням, не журнал продуктов
 const DOC_KEYS = new Set(['profile', 'plan', 'progs', 'set', 'nutr', 'nsum']);   // cnorm пишет только тренер (отдельный маршрут)
@@ -118,6 +121,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   route('GET', /^\/v1\/me$/, async ({ req }) => {
     const u = await auth(req);
     const out = { userId: u.id, role: u.role, name: u.name, token: mint(u.id) };
+    out.sync = !!(await db.query('SELECT backup FROM users WHERE id=$1', [u.id])).rows[0]?.backup;   // синхронизация устройств включена
     if (u.role === 'coach') {
       const c = await db.query('SELECT invite_code, display_name FROM coaches WHERE user_id=$1', [u.id]);
       out.invite = c.rows[0]?.invite_code || null; out.displayName = c.rows[0]?.display_name || '';
@@ -235,12 +239,12 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       for (const s of sess) {
         if (!s || typeof s !== 'object' || typeof s.id !== 'string' || s.id.length > 64 || !validDate(s.d)) throw bad('bad_session');
         const json = JSON.stringify(s); if (json.length > 64 * 1024) throw new HttpError(413, 'session_too_large');
-        const r = await t.query('INSERT INTO sessions(user_id,id,d,payload) VALUES($1,$2,$3::date,$4::jsonb) ON CONFLICT (user_id,id) DO NOTHING RETURNING id', [u.id, s.id, s.d, json]);
+        const r = await t.query('INSERT INTO sessions(user_id,id,d,payload,seq) VALUES($1,$2,$3::date,$4::jsonb,nextval(\'sync_seq\')) ON CONFLICT (user_id,id) DO NOTHING RETURNING id', [u.id, s.id, s.d, json]);
         res.sessions += r.rows.length; if (r.rows.length) newSess.push(s);
       }
       for (const w of wts) {
         const v = Number(w && w.v); if (!w || !validDate(w.d) || !(v > 20 && v < 400)) throw bad('bad_weight');
-        const r = await t.query('INSERT INTO weights(user_id,d,v) VALUES($1,$2::date,$3) ON CONFLICT (user_id,d) DO UPDATE SET v=EXCLUDED.v RETURNING d', [u.id, w.d, Math.round(v * 10) / 10]);
+        const r = await t.query('INSERT INTO weights(user_id,d,v,seq) VALUES($1,$2::date,$3,nextval(\'sync_seq\')) ON CONFLICT (user_id,d) DO UPDATE SET v=EXCLUDED.v, seq=EXCLUDED.seq, deleted=false RETURNING d', [u.id, w.d, Math.round(v * 10) / 10]);
         res.weights += r.rows.length;
       }
       const out = [];
@@ -350,8 +354,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
                 count(*) FILTER (WHERE d >= msk_today()-6)  AS n7,
                 count(*) FILTER (WHERE d >= msk_today()-29) AS n30,
                 count(*) FILTER (WHERE d >= msk_today()-6 AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(payload->'ex','[]'::jsonb)) e WHERE (e->>'pain') IN ('1','true'))) AS pain7
-         FROM sessions WHERE user_id=$1`, [c.id])).rows[0];
-      const w = (await db.query('SELECT d::text AS d, v::float8 AS v FROM weights WHERE user_id=$1 ORDER BY d DESC LIMIT 60', [c.id])).rows;
+         FROM sessions WHERE user_id=$1 AND NOT deleted`, [c.id])).rows[0];
+      const w = (await db.query('SELECT d::text AS d, v::float8 AS v FROM weights WHERE user_id=$1 AND NOT deleted ORDER BY d DESC LIMIT 60', [c.id])).rows;
       let wt = null, dl = null;
       if (w.length) { wt = w[0].v; const ref = w.find((r) => r.d <= shift(w[0].d, -30)) || w[w.length - 1]; if (ref !== w[0]) dl = Math.round((wt - ref.v) * 10) / 10; }
       const up = (await db.query('SELECT max(updated_at) AS t FROM docs WHERE user_id=$1', [c.id])).rows[0];
@@ -367,8 +371,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     if (!(await activeLink(u.id, id))) throw new HttpError(403, 'not_your_client');
     const days = Math.min(3650, Math.max(1, parseInt(url.searchParams.get('days') || '90', 10) || 90));
     const docs = (await db.query("SELECT key, rev, value FROM docs WHERE user_id=$1 AND key IN ('profile','plan','nsum','cnorm')", [id])).rows;
-    const sessions = (await db.query('SELECT payload FROM sessions WHERE user_id=$1 AND d >= msk_today()-$2::int ORDER BY d DESC, created_at DESC LIMIT 1000', [id, days])).rows.map((r) => r.payload);
-    const weights = (await db.query('SELECT d::text AS d, v::float8 AS v FROM weights WHERE user_id=$1 ORDER BY d', [id])).rows;
+    const sessions = (await db.query('SELECT payload FROM sessions WHERE user_id=$1 AND NOT deleted AND d >= msk_today()-$2::int ORDER BY d DESC, created_at DESC LIMIT 1000', [id, days])).rows.map((r) => r.payload);
+    const weights = (await db.query('SELECT d::text AS d, v::float8 AS v FROM weights WHERE user_id=$1 AND NOT deleted ORDER BY d', [id])).rows;
     await audit(u.id, 'coach.view', id, { days });
     const o = { id, docs: {} }; for (const d of docs) o.docs[d.key] = { rev: d.rev, value: d.value };
     o.sessions = sessions; o.weights = weights;
@@ -499,7 +503,14 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await audit(uid, 'phone.login', null, { restored, via });
     return { token: mint(uid), userId: uid, role: u.role, restored, phone, hasProfile: !!u.has_profile };   // restored: аккаунт найден по телефону, данные с сервера побеждают локальные пустые
   }
-  installLogin({ db, route, auth, bad, HttpError, lim, ip, normPhone, phoneSession, audit, cfg: login, log });
+  // ---------- синхронизация устройств, Telegram-бот, отзывы ----------
+  const mirror = installMirror({ db, route, auth, bad, HttpError, lim, emit, deliver, sessionDone, log });
+  const issue = async (uid) => { const r = (await db.query('SELECT role, phone FROM users WHERE id=$1', [uid])).rows[0]; await audit(uid, 'tg.webapp', null, {}); return { token: mint(uid), userId: uid, role: r.role, phone: r.phone || null, restored: true }; };
+  const tgCfg = login.tg ? { ...login.tg } : null;
+  const tg = installTelegram({ db, route, auth, bad, HttpError, lim, ip, normPhone, audit, emit, deliver, mirror, issue, cfg: tgCfg, log });
+  const rv = installReviews({ db, route, bad, HttpError, lim, ip, tg, staff: tgCfg && tgCfg.staff, log });
+  if (tgCfg) { tgCfg.onStaffCallback = rv.onStaffCallback; tgCfg.onStaffReply = rv.onStaffReply; }
+  installLogin({ db, route, auth, bad, HttpError, lim, ip, normPhone, phoneSession, audit, cfg: { ...login, onUpdate: tg.handle, onLogin: tg.onLogin }, log });
 
   // ---------- персональные промокоды программ ----------
   const CODE_RE = /^[A-ZА-ЯЁ0-9_-]{6,24}$/;
@@ -643,5 +654,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   }
 
   const sched = makeScheduler({ db, notify, log });
-  return { handler, attachWs, emitTx, kick, notify, tick: sched.tick, close: () => { clearInterval(sweeper); for (const t of restT.values()) clearTimeout(t); restT.clear(); }, _lim: lim, _rest: restT };
+  // сначала push (если он дошёл, бот в этот день молчит), затем Telegram
+  const tick = async (now = new Date()) => { const a = await sched.tick(now); const b = await tg.tick(now); return { ...a, tg: b.sent }; };
+  return { handler, attachWs, emitTx, kick, notify, tick, tgSetup: tg.setup, close: () => { clearInterval(sweeper); for (const t of restT.values()) clearTimeout(t); restT.clear(); }, _lim: lim, _rest: restT };
 }

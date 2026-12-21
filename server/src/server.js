@@ -4,7 +4,7 @@ import { pgPool } from './db.js';
 import { makePush } from './push.js';
 
 const { DATABASE_URL, SECRET, PORT = '8787', TRUST_PROXY, PHONE_AUTH, VAPID_PUBLIC, VAPID_PRIVATE, VAPID_SUBJECT, ALLOWED_ORIGINS,
-  PUBLIC_URL, TG_BOT_NAME, TG_BOT_TOKEN, TG_SECRET, TG_API_BASE, VK_CLIENT_ID, YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET } = process.env;
+  PUBLIC_URL, TG_BOT_NAME, TG_BOT_TOKEN, TG_SECRET, TG_API_BASE, TG_WEBAPP_URL, TG_STAFF_CHAT, VK_CLIENT_ID, YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET } = process.env;
 if (!DATABASE_URL || !SECRET) { console.error('Нужны переменные DATABASE_URL и SECRET (32+ символов)'); process.exit(1); }
 const db = await pgPool(DATABASE_URL);
 const push = makePush({ publicKey: VAPID_PUBLIC, privateKey: VAPID_PRIVATE, subject: VAPID_SUBJECT || undefined });
@@ -15,7 +15,7 @@ const tgApi = TG_BOT_TOKEN ? async (method, payload) => {
   const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error('telegram ' + method + ' ' + r.status + ' ' + (j.description || '')); return j.result;
 } : null;
 const login = {
-  tg: TG_BOT_NAME && TG_SECRET && TG_BOT_TOKEN ? { botName: TG_BOT_NAME.replace(/^@/, ''), secret: TG_SECRET, api: tgApi } : null,
+  tg: TG_BOT_NAME && TG_SECRET && TG_BOT_TOKEN ? { botName: TG_BOT_NAME.replace(/^@/, ''), secret: TG_SECRET, api: tgApi, token: TG_BOT_TOKEN, webapp: TG_WEBAPP_URL || PUBLIC_URL || '', staff: TG_STAFF_CHAT || '' } : null,
   oauth: {
     redirect: PUBLIC_URL ? PUBLIC_URL.replace(/\/+$/, '') + '/' : '',
     vk: VK_CLIENT_ID ? { clientId: VK_CLIENT_ID } : null,
@@ -27,10 +27,10 @@ const server = http.createServer(app.handler);
 app.attachWs(server);
 server.listen(+PORT, () => console.log('forma-backend на порту ' + PORT));
 // рассылки по расписанию (итоги недели): проверка раз в 5 минут, дубли исключает таблица push_sent
-const schedTimer = push ? setInterval(() => app.tick().catch((e) => console.error('tick', e && e.message)), 300e3) : null;
+const schedTimer = push || login.tg ? setInterval(() => app.tick().catch((e) => console.error('tick', e && e.message)), 300e3) : null;
 schedTimer && schedTimer.unref();
 if (login.tg && PUBLIC_URL) {   // адрес webhook содержит секрет; ошибка не мешает работе (Telegram может быть недоступен с сервера)
-  tgApi('setWebhook', { url: PUBLIC_URL.replace(/\/+$/, '') + '/v1/tg/hook/' + TG_SECRET, secret_token: TG_SECRET, allowed_updates: ['message'] }).then(() => console.log('telegram webhook установлен'), (e) => console.error('telegram webhook:', e.message));
+  tgApi('setWebhook', { url: PUBLIC_URL.replace(/\/+$/, '') + '/v1/tg/hook/' + TG_SECRET, secret_token: TG_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member'] }).then(() => { console.log('telegram webhook установлен'); app.tgSetup().catch(() => {}); }, (e) => console.error('telegram webhook:', e.message));
 }
 
 // аккуратная остановка при обновлении контейнера

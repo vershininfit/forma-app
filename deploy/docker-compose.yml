@@ -38,6 +38,8 @@ services:
       TG_BOT_TOKEN: ${TG_BOT_TOKEN:-}
       TG_SECRET: ${TG_SECRET:-}
       TG_API_BASE: ${TG_API_BASE:-}
+      TG_WEBAPP_URL: ${TG_WEBAPP_URL:-}      # адрес приложения для мини-приложения Telegram (по умолчанию PUBLIC_URL)
+      TG_STAFF_CHAT: ${TG_STAFF_CHAT:-}      # id закрытой группы «Forma · штаб»: отзывы на проверку и пожелания
       VK_CLIENT_ID: ${VK_CLIENT_ID:-}
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
       YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}

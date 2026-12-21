@@ -56,7 +56,7 @@ export const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date
 export function makeScheduler({ db, notify, log = () => {} }) {
   // Тренировки с выполнением больше 0% между датами from..to включительно
   async function countSessions(userId, from, to) {
-    const r = await db.query("SELECT count(*)::int AS n FROM sessions WHERE user_id=$1 AND d BETWEEN $2::date AND $3::date AND COALESCE((payload->>'pct')::numeric, 0) > 0", [userId, from, to]);
+    const r = await db.query("SELECT count(*)::int AS n FROM sessions WHERE user_id=$1 AND NOT deleted AND d BETWEEN $2::date AND $3::date AND COALESCE((payload->>'pct')::numeric, 0) > 0", [userId, from, to]);
     return r.rows[0].n;
   }
 
@@ -70,7 +70,7 @@ export function makeScheduler({ db, notify, log = () => {} }) {
         const mark = await db.query("INSERT INTO push_sent(user_id, kind, key) VALUES($1, 'week', $2) ON CONFLICT DO NOTHING RETURNING key", [r.user_id, lp.date]);
         if (!mark.rows.length) continue;                               // за эту неделю уже отправляли
         await db.query("INSERT INTO push_sent(user_id, kind, key) VALUES($1, 'day', $2) ON CONFLICT DO NOTHING", [r.user_id, lp.date]);
-        const any = (await db.query('SELECT 1 FROM sessions WHERE user_id=$1 LIMIT 1', [r.user_id])).rows.length > 0;
+        const any = (await db.query('SELECT 1 FROM sessions WHERE user_id=$1 AND NOT deleted LIMIT 1', [r.user_id])).rows.length > 0;
         const monday = shiftDate(lp.date, -6);
         const n = any ? await countSessions(r.user_id, monday, lp.date) : null;
         const prev = any ? await countSessions(r.user_id, shiftDate(monday, -7), shiftDate(monday, -1)) : null;
@@ -91,7 +91,7 @@ export function makeScheduler({ db, notify, log = () => {} }) {
         if (lp.hour !== remindHour(r.at)) continue;
         const days = Array.isArray(r.days) ? r.days : [], dow = (lp.wd + 6) % 7;      // 0 = понедельник, как в приложении
         if (r.last && r.last >= lp.date) continue;                                    // сегодня уже тренировался
-        const synced = (await db.query('SELECT 1 FROM sessions WHERE user_id=$1 AND d=$2::date AND COALESCE((payload->>\'pct\')::numeric,0)>0 LIMIT 1', [r.user_id, lp.date])).rows.length > 0;
+        const synced = (await db.query('SELECT 1 FROM sessions WHERE user_id=$1 AND NOT deleted AND d=$2::date AND COALESCE((payload->>\'pct\')::numeric,0)>0 LIMIT 1', [r.user_id, lp.date])).rows.length > 0;
         if (synced) continue;
         const pause = r.last && dayDiff(r.last, lp.date) >= 4;
         let kind = null;

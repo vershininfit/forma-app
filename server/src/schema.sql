@@ -197,3 +197,72 @@ CREATE TABLE IF NOT EXISTS push_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE push_state ADD COLUMN IF NOT EXISTS mins int;   -- длительность тренировки по плану, для текста «Уделите 45 минут своей форме»
+
+-- ===== Telegram: аккаунт бота @Appforma_bot у пользователя Forma (один Telegram — один аккаунт Forma) =====
+CREATE TABLE IF NOT EXISTS tg_accounts (
+  user_id    uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  tg_id      text NOT NULL UNIQUE,             -- id человека в Telegram (from.id)
+  chat_id    text NOT NULL,                    -- личный чат с ботом
+  username   text,
+  prefs      jsonb NOT NULL DEFAULT '{}',      -- что присылать и когда (см. tg.js, PREFS)
+  tz         text,
+  blocked    boolean NOT NULL DEFAULT false,   -- человек остановил бота: не пишем
+  back_mute  date,                             -- «Скоро вернусь»: о возвращении не пишем до этой даты
+  moved      date,                             -- «Перенести на завтра»: этот день считается днём тренировки
+  linked_at  timestamptz NOT NULL DEFAULT now()
+);
+-- одноразовые ссылки привязки из приложения: t.me/<бот>?start=L<nonce>
+CREATE TABLE IF NOT EXISTS tg_nonces (
+  nonce      text PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+
+-- ===== Синхронизация устройств (приложение, сайт, мини-приложение Telegram): один порядковый номер изменений на всё =====
+CREATE SEQUENCE IF NOT EXISTS sync_seq;
+ALTER TABLE docs     ADD COLUMN IF NOT EXISTS seq bigint;
+ALTER TABLE docs     ADD COLUMN IF NOT EXISTS t   bigint;          -- время изменения на устройстве (мс), побеждает более позднее
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS seq bigint;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS raw jsonb;           -- тренировка целиком, как в приложении
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS h   text;            -- отпечаток содержимого
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS deleted boolean NOT NULL DEFAULT false;
+ALTER TABLE weights  ADD COLUMN IF NOT EXISTS seq bigint;
+ALTER TABLE weights  ADD COLUMN IF NOT EXISTS deleted boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS docs_seq     ON docs(user_id, seq);
+CREATE INDEX IF NOT EXISTS sessions_seq ON sessions(user_id, seq);
+CREATE INDEX IF NOT EXISTS weights_seq  ON weights(user_id, seq);
+
+-- ===== Отзывы о готовых программах и пожелания (перенесено из reviews-worker) =====
+CREATE TABLE IF NOT EXISTS reviews (
+  id       bigserial PRIMARY KEY,
+  tpl      text NOT NULL,
+  tpl_name text,
+  dev      text NOT NULL,                 -- анонимный id устройства
+  stars    int  NOT NULL,
+  likes    jsonb NOT NULL DEFAULT '[]',
+  text     text NOT NULL DEFAULT '',
+  name     text NOT NULL DEFAULT '',
+  lvl      int  NOT NULL DEFAULT 0,
+  place    text NOT NULL DEFAULT '',
+  done     int  NOT NULL DEFAULT 0,
+  total    int  NOT NULL DEFAULT 0,
+  eff      real,
+  status   text NOT NULL DEFAULT 'pub' CHECK (status IN ('pub','pend','hid')),
+  reply    text NOT NULL DEFAULT '',
+  tg_msg   bigint,
+  created  timestamptz NOT NULL DEFAULT now(),
+  updated  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tpl, dev)
+);
+CREATE INDEX IF NOT EXISTS reviews_tpl ON reviews(tpl, status, updated);
+CREATE INDEX IF NOT EXISTS reviews_tg  ON reviews(tg_msg);
+CREATE TABLE IF NOT EXISTS ideas (
+  id bigserial PRIMARY KEY, tpl text, tpl_name text, dev text, text text NOT NULL,
+  stars int, done int, total int, lvl int, place text,
+  flag boolean NOT NULL DEFAULT false,    -- упоминание боли или травмы
+  created timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS rv_progress (
+  tpl text NOT NULL, dev text NOT NULL, done int NOT NULL, total int NOT NULL, updated timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tpl, dev)
+);

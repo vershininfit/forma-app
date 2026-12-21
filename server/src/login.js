@@ -55,6 +55,7 @@ export function installLogin({ db, route, auth, bad, HttpError, lim, ip, normPho
     if (!tg || !eqSecret(m[1], tg.secret)) throw new HttpError(404, 'not_found');
     const hdr = req.headers['x-telegram-bot-api-secret-token'];
     if (hdr !== undefined && !eqSecret(hdr, tg.secret)) throw new HttpError(404, 'not_found');
+    if (cfg.onUpdate && (await cfg.onUpdate(body || {}))) return { ok: true };   // бот приложения: привязка, кнопки, вес, штаб (tg.js)
     const msg = body && body.message; if (!msg || !msg.from || !msg.chat) return { ok: true };
     const chat = String(msg.chat.id), from = String(msg.from.id);
     if (msg.chat.type !== 'private') return { ok: true };
@@ -93,9 +94,11 @@ export function installLogin({ db, route, auth, bad, HttpError, lim, ip, normPho
     if (!row || !row.live || row.status === 'used') throw new HttpError(410, 'expired');
     if (row.status === 'mismatch') throw new HttpError(403, 'mismatch');
     if (row.status !== 'ok') return { status: 'wait' };
-    const taken = await db.query("UPDATE tg_logins SET status='used' WHERE nonce=$1 AND status='ok' RETURNING tg_phone", [nonce]);   // одноразово
+    const taken = await db.query("UPDATE tg_logins SET status='used' WHERE nonce=$1 AND status='ok' RETURNING tg_phone, chat_id, from_id", [nonce]);   // одноразово
     if (!taken.rows.length) throw new HttpError(410, 'expired');
-    return { status: 'ok', ...(await phoneSession(req, taken.rows[0].tg_phone, 'telegram')) };
+    const ses = await phoneSession(req, taken.rows[0].tg_phone, 'telegram');
+    if (cfg.onLogin) { try { await cfg.onLogin(ses.userId, taken.rows[0].from_id, taken.rows[0].chat_id); } catch (e) { log('tg link after login', e && e.message); } }
+    return { status: 'ok', ...ses };
   });
 
   // ---------- VK ID и Яндекс ID ----------
