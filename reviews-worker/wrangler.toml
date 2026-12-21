@@ -1,0 +1,12 @@
+name = "forma-reviews"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ORIGINS = "https://appforma.pro,https://www.appforma.pro,https://vershininfit.github.io"
+TG_CHAT = "" # id закрытого чата «Forma · идеи», например -1001234567890
+
+[[d1_databases]]
+binding = "DB"
+database_name = "forma-reviews"
+database_id = "" # подставляется после: npx wrangler d1 create forma-reviews
