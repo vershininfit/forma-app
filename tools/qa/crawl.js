@@ -7,7 +7,7 @@ const ENUM=`(()=>{const vw=innerWidth,vh=innerHeight;const L=[...document.queryS
   return {i,txt:(el.innerText||el.getAttribute('aria-label')||el.title||el.dataset.a||'').trim().replace(/\\s+/g,' ').slice(0,40),cov,x:cx,y:cy}}).filter(Boolean)})()`;
 async function mk(b,st,vp){const ctx=await b.newContext({viewport:vp||{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'ru-RU',timezoneId:'Europe/Moscow'});
  await ctx.addInitScript(st=>{if(!sessionStorage.getItem('__s')){localStorage.clear();for(const k in st)localStorage.setItem(k,st[k]);sessionStorage.setItem('__s','1')}},st);
- const p=await ctx.newPage();const log=[];p.on('pageerror',e=>log.push('PAGEERR '+(e.message).slice(0,250)));p.on('console',m=>{if(m.type()==='error')log.push('CONSOLE '+m.text().slice(0,250))});
+ await require('./lib').shift(ctx);const p=await ctx.newPage();const log=[];p.on('pageerror',e=>log.push('PAGEERR '+(e.message).slice(0,250)));p.on('console',m=>{if(m.type()==='error')log.push('CONSOLE '+m.text().slice(0,250))});
  p.on('dialog',async d=>{log.push('DIALOG '+d.type()+': '+d.message().slice(0,120));try{await d.dismiss()}catch(e){}});
  await p.goto(URL0,{waitUntil:'load'});await p.waitForTimeout(2200);return {ctx,p,log}}
 async function af(p){const h=await p.$('iframe.on');return h?await h.contentFrame():p.mainFrame()}

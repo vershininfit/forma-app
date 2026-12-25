@@ -3,7 +3,7 @@ const PORT=process.argv[2]||'8765',CPU=+(process.argv[3]||1);
 (async()=>{const st=JSON.parse(fs.readFileSync('state-base.json'));const b=await chromium.launch();
 const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'ru-RU'});
 await ctx.addInitScript(st=>{if(window===top&&!sessionStorage.getItem('__s')){for(const k in st)localStorage.setItem(k,st[k]);sessionStorage.setItem('__s','1')}},st);
-const p=await ctx.newPage();await p.goto('http://127.0.0.1:'+PORT+'/',{waitUntil:'load'});await p.waitForTimeout(2500);
+await require('./lib').shift(ctx);const p=await ctx.newPage();await p.goto('http://127.0.0.1:'+PORT+'/',{waitUntil:'load'});await p.waitForTimeout(2500);
 const af=async()=>{const h=await p.$('iframe.on');return h?await h.contentFrame():p.mainFrame()};
 let f=await af();await f.locator('button.go',{hasText:'Начать'}).first().click();await p.waitForTimeout(2500);f=await af();
 const cdp=await ctx.newCDPSession(p);await cdp.send('Emulation.setCPUThrottlingRate',{rate:CPU});

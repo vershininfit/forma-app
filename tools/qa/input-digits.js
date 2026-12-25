@@ -5,7 +5,7 @@ const CPU=+(process.argv[2]||1);
 const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'ru-RU',timezoneId:'Europe/Moscow'});
 await ctx.addInitScript(st=>{if(!sessionStorage.getItem('__s')){for(const k in st)localStorage.setItem(k,st[k]);sessionStorage.setItem('__s','1')}
  window.__sel=0;const S=HTMLInputElement.prototype.select;HTMLInputElement.prototype.select=function(){window.__sel++;const t=performance.now();const r=S.call(this);window.__selT=(window.__selT||0)+performance.now()-t;return r}},st);
-const p=await ctx.newPage();await p.goto('http://127.0.0.1:8765/',{waitUntil:'load'});await p.waitForTimeout(2500);
+await require('./lib').shift(ctx);const p=await ctx.newPage();await p.goto('http://127.0.0.1:8765/',{waitUntil:'load'});await p.waitForTimeout(2500);
 const af=async()=>{const h=await p.$('iframe.on');return h?await h.contentFrame():p.mainFrame()};
 let f=await af();await f.locator('button.go',{hasText:'Начать'}).first().click();await p.waitForTimeout(2500);f=await af();
 const cdp=await ctx.newCDPSession(p);await cdp.send('Emulation.setCPUThrottlingRate',{rate:CPU});

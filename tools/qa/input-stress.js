@@ -10,7 +10,7 @@ await ctx.addInitScript(st=>{if(!sessionStorage.getItem('__s')){for(const k in s
  window.__tm={i:0,t:0};const SI=window.setInterval,ST=window.setTimeout;window.setInterval=function(){window.__tm.i++;return SI.apply(this,arguments)};
  window.__ev=0;const AEL=EventTarget.prototype.addEventListener;EventTarget.prototype.addEventListener=function(){window.__ev++;return AEL.apply(this,arguments)};
 },st);
-const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message.slice(0,200)));p.on('console',m=>{if(m.type()==='error')errs.push('C:'+m.text().slice(0,200))});
+await require('./lib').shift(ctx);const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message.slice(0,200)));p.on('console',m=>{if(m.type()==='error')errs.push('C:'+m.text().slice(0,200))});
 await p.goto('http://127.0.0.1:'+PORT+'/',{waitUntil:'load'});await p.waitForTimeout(2500);
 const af=async()=>{const h=await p.$('iframe.on');return h?await h.contentFrame():p.mainFrame()};
 let f=await af();

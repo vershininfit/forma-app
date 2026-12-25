@@ -4,7 +4,7 @@ const base=JSON.parse(fs.readFileSync(process.env.STATE||'/root/qa-run/state-liv
 const res=[];const ok=(t,c,x)=>{res.push(c);console.log((c?'  ✓ ':'  ✗ ')+t+(x?' — '+x:''))};
 async function run(label,mut){const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'ru-RU',timezoneId:'Europe/Moscow',serviceWorkers:'block'});
  const st={...base};mut(st);await ctx.addInitScript(s=>{if(!sessionStorage.getItem('__s')){for(const k in s)localStorage.setItem(k,s[k]);sessionStorage.setItem('__s','1')}},st);
- const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto('http://127.0.0.1:8765/');await p.waitForTimeout(3500);
+ await require('./lib').shift(ctx);const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));await p.goto('http://127.0.0.1:8765/');await p.waitForTimeout(3500);
  return {b,p,errs}}
 async function finish(p){console.log('    live:',await p.evaluate(()=>{const l=JSON.parse(localStorage.getItem('forma.live')||'null');return l&&{t0:new Date(l.t0).toISOString(),p:l.paused,pAt:l.pAt,pSum:l.pSum,now:new Date().toISOString()}}));await p.evaluate(()=>window.__forma.show('work'));await p.waitForTimeout(800);
  const f=await (await p.$('iframe[title="work"]')).contentFrame();
