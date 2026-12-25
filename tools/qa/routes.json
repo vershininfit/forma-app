@@ -10,4 +10,4 @@
  {"name":"wcard","state":"state-base.json","steps":["tab:Тренировки","ptext:Ваши первые тренировки","ptext:Кор: основа"]},
  {"name":"clients","state":"state-tr.json","steps":["tab:Клиенты"]},
  {"name":"ccard","state":"state-tr.json","steps":["tab:Клиенты","ptext:Анна QA"]},
- {"name":"constr","state":"state-base.json","steps":["tab:Тренировки","text:Тренировка"]}]
+ {"name":"constr","state":"state-base.json","steps":["tab:Тренировки","button[aria-label=\"Создать\"]","ptext:собрать на потом"]}]
