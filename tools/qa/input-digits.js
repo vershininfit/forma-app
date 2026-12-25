@@ -7,7 +7,7 @@ await ctx.addInitScript(st=>{if(!sessionStorage.getItem('__s')){for(const k in s
  window.__sel=0;const S=HTMLInputElement.prototype.select;HTMLInputElement.prototype.select=function(){window.__sel++;const t=performance.now();const r=S.call(this);window.__selT=(window.__selT||0)+performance.now()-t;return r}},st);
 const p=await ctx.newPage();await p.goto('http://127.0.0.1:8765/',{waitUntil:'load'});await p.waitForTimeout(2500);
 const af=async()=>{const h=await p.$('iframe.on');return h?await h.contentFrame():p.mainFrame()};
-let f=await af();await f.getByText('Начать тренировку').first().click();await p.waitForTimeout(2500);f=await af();
+let f=await af();await f.locator('button.go',{hasText:'Начать'}).first().click();await p.waitForTimeout(2500);f=await af();
 const cdp=await ctx.newCDPSession(p);await cdp.send('Emulation.setCPUThrottlingRate',{rate:CPU});
 const cells=f.locator('input.cell[data-k="v"]').locator('visible=true');const n=Math.min(await cells.count(),6);let bad=0;const res=[];
 for(let k=0;k<n;k++){const c=cells.nth(k);const bb=await c.boundingBox();const s0=await f.evaluate(()=>window.__sel);

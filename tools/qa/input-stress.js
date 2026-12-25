@@ -14,7 +14,7 @@ const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.messag
 await p.goto('http://127.0.0.1:'+PORT+'/',{waitUntil:'load'});await p.waitForTimeout(2500);
 const af=async()=>{const h=await p.$('iframe.on');return h?await h.contentFrame():p.mainFrame()};
 let f=await af();
-if(MODE==='live'){await f.getByText('Начать тренировку').first().click();await p.waitForTimeout(2500);}
+if(MODE==='live'){await f.locator('button.go',{hasText:'Начать'}).first().click();await p.waitForTimeout(2500);}
 else if(MODE==='con2'){await f.locator('button.tab[aria-label="Тренировки"]').click();await p.waitForTimeout(2000);f=await af();}
 else{await f.locator('button.tab[aria-label="Тренировки"]').click();await p.waitForTimeout(1200);f=await af();await f.click('#fab');await p.waitForTimeout(700);
  await f.getByText('Новая тренировка',{exact:true}).locator('visible=true').first().click();await p.waitForTimeout(900);

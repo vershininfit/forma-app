@@ -5,7 +5,7 @@ const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasT
 await ctx.addInitScript(st=>{if(window===top&&!sessionStorage.getItem('__s')){for(const k in st)localStorage.setItem(k,st[k]);sessionStorage.setItem('__s','1')}},st);
 const p=await ctx.newPage();await p.goto('http://127.0.0.1:'+PORT+'/',{waitUntil:'load'});await p.waitForTimeout(2500);
 const af=async()=>{const h=await p.$('iframe.on');return h?await h.contentFrame():p.mainFrame()};
-let f=await af();await f.getByText('Начать тренировку').first().click();await p.waitForTimeout(2500);f=await af();
+let f=await af();await f.locator('button.go',{hasText:'Начать'}).first().click();await p.waitForTimeout(2500);f=await af();
 const cdp=await ctx.newCDPSession(p);await cdp.send('Emulation.setCPUThrottlingRate',{rate:CPU});
 const marks=[];for(let k=0;k<5;k++){marks.push(await f.evaluate(async()=>{const r=document.querySelector('#sLive .lrow:not(.done)');const t=performance.now();r.querySelector('.dnb').click();const t1=performance.now();await new Promise(x=>requestAnimationFrame(()=>requestAnimationFrame(x)));return [Math.round(t1-t),Math.round(performance.now()-t)]}));await p.waitForTimeout(800)}
 // FPS во время отсчёта отдыха (2 с)

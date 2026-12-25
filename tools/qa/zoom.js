@@ -1,0 +1,18 @@
+// Масштаб страницы не должен меняться сам. node zoom.js state-base.json [папка снимков]
+// 1) щипок двумя пальцами на каждом экране: visualViewport.scale остаётся 1;
+// 2) поле ввода при касании не мельче 16 px: иначе iPhone увеличивает страницу; 3) общая защита (nat) есть во всех кадрах, включая вложенные.
+const {open,active}=require('./lib');const fs=require('fs');const out=process.argv[3]||'.';
+(async()=>{const {b,p,log}=await open({state:JSON.parse(fs.readFileSync(process.argv[2]||'state-base.json'))});let bad=0;const c=await p.context().newCDPSession(p);
+const T=(t,d)=>c.send('Input.dispatchTouchEvent',{type:t,touchPoints:d===null?[]:[{x:195-d,y:430,id:0},{x:195+d,y:430,id:1}]});
+const chk=async n=>{await T('touchStart',30);for(let d=36;d<=132;d+=6){await T('touchMove',d);await p.waitForTimeout(16)}await T('touchEnd',null);await p.waitForTimeout(350);
+ const s=await p.evaluate(()=>visualViewport.scale),z=s>1.01;if(z){bad++;await T('touchStart',132);for(let d=126;d>=12;d-=6){await T('touchMove',d);await p.waitForTimeout(16)}await T('touchEnd',null);await p.waitForTimeout(350)}
+ let k=0;const w=[];for(const f of p.frames()){const r=await f.evaluate(()=>[...document.querySelectorAll('input,textarea,select')].filter(e=>!['checkbox','radio','range','file','hidden','button'].includes(e.type)&&e.getClientRects().length).map(e=>{e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return [e.id||e.className||e.placeholder,parseFloat(getComputedStyle(e).fontSize)]})).catch(()=>[]);k+=r.length;w.push(...r.filter(a=>a[1]<16))}bad+=w.length;
+ console.log(z||w.length?'FAIL':'PASS',n,'| щипок: масштаб',s.toFixed(2),'| полей',k,w.length?'мельче 16: '+[...new Set(w.map(a=>a.join(' ')))].join(', '):'')};
+let f=await active(p);
+for(const [t,s] of [['Главная'],['Тренировки'],['Тренировки','Прогресс'],['Тренировки','Готовые'],['Тренировки','Библиотека'],['Питание'],['Питание','Моя норма'],['Профиль']]){f=await active(p);await f.locator(`button.tab[aria-label="${t}"]`).first().click();await p.waitForTimeout(1200);f=await active(p);if(s){await f.getByText(s,{exact:true}).locator('visible=true').first().click();await p.waitForTimeout(1800)}await chk(t+(s?' / '+s:''))}
+for(const fr of p.frames())if(/emb/.test(fr.name())){const r=await fr.evaluate(()=>[!!document.getElementById('forma-native'),document.body.childElementCount]).catch(()=>[true,0]);if(!r[0]&&r[1]){bad++;console.log('FAIL нет общей защиты в кадре',fr.name())}}
+f=await active(p);await f.locator('button.tab[aria-label="Тренировки"]').first().click();await p.waitForTimeout(1200);f=await active(p);await f.getByText('Мои',{exact:true}).locator('visible=true').first().click();await p.waitForTimeout(800);
+await f.getByText('Ваши первые тренировки').first().click();await p.waitForTimeout(1000);await f.getByText('Кор: основа').locator('visible=true').first().click();await p.waitForTimeout(2200);await p.screenshot({path:out+'/constr.png'});await chk('Конструктор');
+const go=f.locator('#cGo').first();if(await go.count()){await go.click()}else{await f.getByText('Начать',{exact:true}).locator('visible=true').first().click()}await p.waitForTimeout(3000);await p.screenshot({path:out+'/live.png'});await chk('Тренировка');
+const nt=f.locator('.lx textarea.note, textarea.note, #gNote').locator('visible=true').first();if(await nt.count()){await nt.click();await p.keyboard.type('Держать корпус ровно');await p.waitForTimeout(400);await p.screenshot({path:out+'/note.png'})}
+console.log(bad?'ИТОГ FAIL '+bad:'ИТОГ PASS','| ошибок JS',log.length);await b.close();process.exitCode=bad?1:0})().catch(e=>{console.error(e);process.exit(1)});

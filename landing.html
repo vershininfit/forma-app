@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Forma</title>
 <link rel="stylesheet" href="fonts/fonts.css">
 <meta name="theme-color" content="#ffffff">
@@ -16,6 +16,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rv{opacity:0;transform:translateY(24px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}.rv.in{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
 </style>
+<script>document.addEventListener("gesturestart",function(e){e.preventDefault()},{passive:false})</script>
 </head>
 <body>
 
