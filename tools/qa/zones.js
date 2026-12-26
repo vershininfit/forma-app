@@ -12,5 +12,5 @@ const M=(all)=>{const o=[];const E=[...document.querySelectorAll('button,[role=b
 (async()=>{const {b,p,log}=await open({state:st,vp:{width:vp[0],height:vp[1]}});
 const go=async(n,sub)=>{let f=await active(p);await f.locator(`button.tab[aria-label="${n}"]`).first().click();await p.waitForTimeout(1200);f=await active(p);if(sub){await f.getByText(sub,{exact:true}).locator('visible=true').first().click();await p.waitForTimeout(1200)}
  console.log('##',n,sub||'');(await f.evaluate(M,all)).forEach(x=>console.log('  ',x));await p.screenshot({path:`z-${n}-${sub||''}-${process.argv[5]||'a'}-${vp[0]}.png`})};
-for(const [n,s] of [['Главная'],['Тренировки'],['Тренировки','Прогресс'],['Тренировки','Готовые'],['Тренировки','Библиотека'],['Питание'],['Питание','Моя норма'],['Питание','Рецепты']])await go(n,s).catch(e=>console.log(n,s,e.message.slice(0,200)));
+for(const [n,s] of [['Главная'],['Тренировки'],['Прогресс'],['Тренировки','Готовые'],['Тренировки','Библиотека'],['Питание'],['Питание','Моя норма'],['Питание','Рецепты']])await go(n,s).catch(e=>console.log(n,s,e.message.slice(0,200)));
 console.log('LOG',log);await b.close()})();

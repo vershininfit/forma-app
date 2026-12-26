@@ -1,6 +1,6 @@
 [{"name":"home","state":"state-base.json","steps":[]},
  {"name":"moi","state":"state-base.json","steps":["tab:Тренировки"]},
- {"name":"prog","state":"state-base.json","steps":["tab:Тренировки","text:Прогресс"]},
+ {"name":"prog","state":"state-base.json","steps":["tab:Прогресс"]},
  {"name":"ready","state":"state-base.json","steps":["tab:Тренировки","text:Готовые"]},
  {"name":"lib","state":"state-base.json","steps":["tab:Тренировки","text:Библиотека"]},
  {"name":"nutr","state":"state-base.json","steps":["tab:Питание"]},
