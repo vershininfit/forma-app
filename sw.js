@@ -1,9 +1,9 @@
-// Forma service worker: HTML всегда с сети (правки приходят сразу), оффлайн — из кэша.
-const V="20261226-1052";
+// Forma service worker: приложение открывается из кэша и обновляется в фоне; остальные страницы с сети, оффлайн — из кэша.
+const V="20261226-1400";
 const C = "forma-" + V;
 const NAV_MS = 3500;   // сколько ждём сервер при открытии, дальше показываем копию из кэша
 const PRE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon-180.png", "./fonts/fonts.css", "./lib/zxing.min.js", "./data/base_products.json", "./data/ru_products.json", "./fonts/onest-cyrillic-wght-normal.woff2", "./fonts/onest-latin-wght-normal.woff2", "./landing.html", "./img/landing/f_base.webp", "./img/landing/m_base.webp"];
-self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(PRE)).catch(() => {})); });
+self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(PRE.map(x => new Request(x, { cache: "reload" })))).catch(() => {})); });
 // Старые копии удаляем, только если новая копия приложения действительно скачалась (иначе при сбое сервера офлайн-копии не останется).
 self.addEventListener("activate", e => { e.waitUntil(caches.open(C).then(c => c.match("./index.html")).then(ok => ok ? caches.keys().then(k => Promise.all(k.filter(n => n !== C).map(n => caches.delete(n)))) : null).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
@@ -11,7 +11,16 @@ self.addEventListener("fetch", e => {
   if (r.method !== "GET" || new URL(r.url).origin !== location.origin) return;
   if (/^\/(v1\/|health$)/.test(new URL(r.url).pathname)) return;   // API и проверка живости: всегда с сети, не из кэша
   const nav = r.mode === "navigate" || /\.(html|webmanifest)$/.test(new URL(r.url).pathname);
-  if (nav) {
+  const u = new URL(r.url), app = r.mode === "navigate" && /\/(index\.html)?$/.test(u.pathname);
+  if (app) {
+    // Само приложение открываем сразу из сохранённой копии, свежую версию качаем в фоне: она включится при следующем открытии.
+    const net = fetch("./index.html", { cache: "no-store" }).then(res => {
+      if (res.ok && !res.redirected) { const cp = res.clone(); return caches.open(C).then(c => c.put("./index.html", cp)).then(() => res); }
+      return res;
+    });
+    e.respondWith(caches.open(C).then(c => c.match("./index.html")).then(m => m || net.catch(() => caches.match("./index.html")).then(x => x || Response.error())));
+    e.waitUntil(net.catch(() => {}));
+  } else if (nav) {
     // Сеть с ограничением по времени: если сервер молчит дольше NAV_MS или отвечает ошибкой (5xx, страница хостинга),
     // открываем сохранённую копию. Ошибочные ответы в кэш не пишем, чтобы не затереть рабочую версию.
     const cached = () => caches.match(r).then(m => m || caches.match("./index.html"));
