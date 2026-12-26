@@ -17,6 +17,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
 </style>
 <script>document.addEventListener("gesturestart",function(e){e.preventDefault()},{passive:false})</script>
+<style>.wrap.hero{grid-template-columns:minmax(0,1fr)}@media(min-width:900px){.wrap.hero{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}}
+.htxt{text-align:center}h1 em{display:block;text-wrap:balance}h1 b{font-weight:inherit;color:var(--coral)}
+.htxt .lead{margin-left:auto;margin-right:auto;text-wrap:balance}.htxt .slide{margin:0 auto;text-align:left}.subt{text-wrap:balance}
+@media(max-width:360px){.slide .slab{font-size:13.5px;padding-left:50px}}</style>
 </head>
 <body>
 
@@ -29,11 +33,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .orbl:before,.orbl:after{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid #D6D2CB;animation:lp 4.2s cubic-bezier(.2,.6,.3,1) infinite}
 .orbl:after{animation-delay:2.1s}
 @keyframes lp{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.1);opacity:0}}
-.login{font:400 14px/1 Onest;padding:11px 16px;border-radius:22px;border:1px solid var(--line);background:rgba(255,255,255,.6);display:flex;gap:6px;align-items:center;transition:transform .2s}
+.login{font:300 14px/1 Onest;padding:11px 0 11px 12px;border:0;background:none;display:flex;gap:6px;align-items:center;transition:transform .2s}
 .login:active{transform:scale(.96)}
-@media(max-width:420px){.login{font-size:13px;padding:10px 13px}.logo{letter-spacing:.28em}}
+@media(max-width:420px){.login{font-size:13px;padding:10px 0 10px 10px}.logo{letter-spacing:.28em}}
 </style>
-<header id="hdr"><div class="wrap"><a class="logo" href="#top"><i class="orbl"></i>FORMA</a><button class="login" data-open="login">Войти в приложение <span aria-hidden="true">↗</span></button></div></header>
+<header id="hdr"><div class="wrap"><a class="logo" href="#top"><i class="orbl"></i>FORMA</a><button class="login" data-open="login">Войти в приложение <svg aria-hidden="true" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="#E0572F" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5 9.5 2.5M4 2.5h5.5V8"/></svg></button></div></header>
 
 <style>
 /* slide-to-start */
@@ -102,7 +106,7 @@ h1 em{font-style:normal;color:var(--mut)}
 </style>
 <section id="top"><div class="wrap hero">
 <div class="htxt">
-<h1 class="rv">Дневник тренировок<br><em>для вашей лучшей формы</em></h1>
+<h1 class="rv">Дневник тренировок<em>для вашей лучшей <b>формы</b></em></h1>
 <p class="lead rv" style="transition-delay:.1s">Фитнес-приложение, которое помогает тренироваться регулярно и без стресса. Экономит время на каждой тренировке, сохраняет все ваши результаты и показывает, как вы становитесь лучше.</p>
 <div class="rv" style="transition-delay:.2s;margin-top:26px"><div class="slide" data-target="pick"><div class="sfill"></div><span class="slab">Получить первую тренировку</span><button class="knob" aria-label="Проведите вправо, чтобы начать">→</button></div>
 <div class="subt">Бесплатно и без регистрации. Проведите или нажмите</div></div>
@@ -181,7 +185,7 @@ h2{font:300 clamp(28px,4.2vw,42px)/1.14 Onest;letter-spacing:-.015em;margin:10px
 <h2 class="rv">Тренировка уже собрана. Просто приходите и делайте</h2>
 <p class="fp rv">Не нужно вспоминать, что вы делали в прошлый раз и какой вес брать. Приложение подставит веса и повторы, само запустит отдых и покажет технику на видео. Тренировка проходит быстрее и спокойнее, без блокнота и сомнений у зеркала.</p>
 <ul class="pts rv"><li>Минус 10–15 минут лишних пауз на каждой тренировке</li><li>Веса с прошлого раза или ваш рекорд на каждый подход</li><li>Если что-то беспокоит, отметьте, и тренер увидит</li></ul>
-<p class="note">Экономия времени указана ориентиром, её стоит проверить на клиентах.</p>
+
 </div>
 <div class="cen"><div class="stage" id="wst" style="min-height:620px">
 <div class="ph" id="wph"><div class="isl"></div><div class="scrn">
@@ -364,7 +368,7 @@ h2{font:300 clamp(28px,4.2vw,42px)/1.14 Onest;letter-spacing:-.015em;margin:10px
 <div class="pr"><span class="cap" style="color:var(--cd)">Программа</span><div class="num" style="font-size:22px">Тонус и рельеф</div><p style="margin:0;font-size:14px;color:var(--ink2)">Ягодицы, спина, руки в зале</p><div class="tg"><span>Любитель</span><span>Зал</span><span>45 мин</span></div></div>
 <div class="pr"><span class="cap" style="color:var(--cd)">Программа</span><div class="num" style="font-size:22px">Сильная спина</div><p style="margin:0;font-size:14px;color:var(--ink2)">Осанка и мобильность на петлях TRX</p><div class="tg"><span>Любой</span><span>TRX</span><span>35 мин</span></div></div>
 <div class="pr"><span class="cap" style="color:var(--cd)">С тренером</span><div class="num" style="font-size:22px">Программа + 2 недели</div><p style="margin:0;font-size:14px;color:var(--ink2)">Тренер ведёт лично и правит план</p><div class="tg"><span>7 900 ₽</span><span>Лично</span></div></div>
-</div><p class="note" style="margin-top:0">Названия программ условные, цена из вашей продуктовой линейки.</p>
+</div>
 </div></section>
 
 <style>
@@ -381,7 +385,7 @@ h2{font:300 clamp(28px,4.2vw,42px)/1.14 Onest;letter-spacing:-.015em;margin:10px
 <div class="qa"><button>Нужно ли что-то скачивать?<i>+</i></button><div><p>Нет. Forma открывается по ссылке и добавляется на экран «Домой», как обычное приложение.</p></div></div>
 <div class="qa"><button>Подойдёт, если я новичок?<i>+</i></button><div><p>Да. Уровень выбирается одним касанием, первая тренировка собирается под него.</p></div></div>
 <div class="qa"><button>Что бесплатно?<i>+</i></button><div><p>Подбор и первая тренировка. Программы и работа с тренером платные, цена видна до оплаты.</p></div></div>
-<div class="qa"><button>Есть ограничения по здоровью<i>+</i></button><div><p>Отметьте зону (спина, колени, плечи), и тренировка соберётся без нагрузки на неё. При серьёзных проблемах сначала проконсультируйтесь с врачом.</p></div></div>
+<div class="qa"><button>Есть ограничения по здоровью?<i>+</i></button><div><p>Отметьте зону (спина, колени, плечи), и тренировка соберётся без нагрузки на неё. При серьёзных проблемах сначала проконсультируйтесь с врачом.</p></div></div>
 </div></div></section>
 
 <section class="fin"><div class="wrap">
