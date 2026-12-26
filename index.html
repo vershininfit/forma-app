@@ -939,8 +939,11 @@ function mk(id){var f=document.createElement("iframe");f.name="forma-emb";f.titl
 /* кадр получает разметку при первом показе; остальные подгружаются по очереди после первого, чтобы запуск не парсил шесть экранов разом */
 function load(id){var f=F[id];if(!f||f.dataset.ld||!FRAMES[id])return;f.dataset.ld="1";f.srcdoc=HEAD+FRAMES[id]+"</body></html>"}
 var PT=[];
-function warm(first){PT.forEach(clearTimeout);PT=[];if(route()==="onb")return;var go=function(){var i=0;ORDER.forEach(function(id){if(id===first||id==="onb")return;PT.push(setTimeout(function(){load(id)},120*(++i)))})};
- var f=F[first];if(f&&f.dataset.ld){var done=false,run=function(){if(done)return;done=true;setTimeout(go,100)};f.addEventListener("load",run);setTimeout(run,1500)}else go()}
+function warm(first){PT.forEach(clearTimeout);PT=[];if(route()==="onb")return;var go=function(){var i=0;ORDER.forEach(function(id){if(id===first||id==="onb"||id==="nutr")return;PT.push(setTimeout(function(){load(id)},120*(++i)))})};
+ var f=F[first];if(f&&f.dataset.ld){var done=false,run=function(){if(done)return;done=true;setTimeout(go,100)};f.addEventListener("load",run);setTimeout(run,1500)}else go();var nu=FS.get("nutr");if(!(nu&&nu.nm&&+nu.nm.k>0))nutrSoon(4000)}
+/* «Питание» не прогревается на старте: кадр грузится по нажатию. Исключение: профиль, вес или план изменились (или норма ещё не считана) — норму ккал для «Профиля» и тренера считает этот кадр */
+var NT=0;
+function nutrSoon(ms){var f=F.nutr;if(!f||f.dataset.ld)return;clearTimeout(NT);NT=setTimeout(function(){if(cur==="work"&&lvOpen){nutrSoon(5000);return}load("nutr")},ms||1500)}
 function build(){PT.forEach(clearTimeout);stage.innerHTML="";F={};ready={};ORDER.forEach(function(id){if(FRAMES[id])mk(id)})}
 /* безопасные зоны iPhone: env() внутри iframe ненадёжен, поэтому shell измеряет их сам и отдаёт кадрам как --sai-* */
 function saiVals(){try{var cs=getComputedStyle(document.getElementById("sai"));return [cs.paddingTop,cs.paddingRight,cs.paddingBottom,cs.paddingLeft]}catch(e){return ["0px","0px","0px","0px"]}}
@@ -1040,8 +1043,8 @@ addEventListener("message",function(e){var m=e.data;if(!m||m.f!=="forma"||!m.fro
  if(m.from==="landing"){if(typeof m.t==="string"&&/^lq-/.test(m.t)){var lm={t:m.t,q:m.q,txt:m.txt};whenReady("onb",function(){post("onb",lm)})}return}
  if(m.from==="onb"&&typeof m.t==="string"&&/^lq-/.test(m.t)){landPost(m);return}
  switch(m.t){
-  case "lvvis":lvOpen=!!m.on;lvUpd();break;case "hello":ready[m.from]=true;if(m.from==="work")flush();break;
-  case "fs":if(m.k==="live")lvUpd();bcast(m.k,m.from);try{SYNC.onStore(m.k)}catch(x){}try{NET.onStore(m.k)}catch(x){}MIR.save();break;
+  case "lvvis":lvOpen=!!m.on;lvUpd();break;case "hello":ready[m.from]=true;if(m.from==="work")flush();if(m.from==="nutr")post("nutr",{t:"show"});break;
+  case "fs":if(m.k==="live")lvUpd();if(m.k==="profile"||m.k==="wt"||m.k==="plan")nutrSoon();bcast(m.k,m.from);try{SYNC.onStore(m.k)}catch(x){}try{NET.onStore(m.k)}catch(x){}MIR.save();break;
   case "tab":if(m.to==="prog"){show("work");pend.push({t:"sub",i:4,f:"forma",from:"shell"});flush()}else if(m.to==="clients"){show("work",0,"clients");pend.push({t:"sub",i:2,f:"forma",from:"shell"});flush()}else if(F[m.to]){show(m.to)}break;case "lt":WSUB=m.k==="clients"?"clients":"work";if(cur==="work")LT=WSUB;break;
   case "share":if(m.dataUrl&&/^image\//.test(m.mime||""))shareSheet(m);else shareOut(m);break;
   case "story":show("work");pend.push({t:"sub",i:4,f:"forma",from:"shell"});pend.push({t:"story",off:+m.off||0,f:"forma",from:"shell"});flush();break;
