@@ -152,6 +152,16 @@ CREATE TABLE IF NOT EXISTS push_subs (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+-- часовой пояс устройства (IANA), нужен для рассылок по местному времени
+ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS tz text;
+-- что уже отправлено по расписанию: одна строка на пользователя, вид рассылки и дату, повтор невозможен
+CREATE TABLE IF NOT EXISTS push_sent (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind    text NOT NULL,
+  key     text NOT NULL,
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, kind, key)
+);
 
 -- ===== Вход без платных SMS: Telegram-бот, VK ID, Яндекс ID; анкета хранится по номеру телефона =====
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pprofile    jsonb;          -- анкета: имя, пол, дата рождения, рост, вес, цель, уровень, оборудование, ограничения, тренер
@@ -177,3 +187,13 @@ CREATE TABLE IF NOT EXISTS oauth_states (
   verifier   text,
   expires_at timestamptz NOT NULL
 );
+-- что приложение сообщает для напоминаний: дни плана (0 = понедельник), время тренировки, включены ли напоминания, дата последней тренировки
+CREATE TABLE IF NOT EXISTS push_state (
+  user_id    uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  days       jsonb NOT NULL DEFAULT '[]',
+  at         text,
+  rem        boolean NOT NULL DEFAULT true,
+  last       date,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE push_state ADD COLUMN IF NOT EXISTS mins int;   -- длительность тренировки по плану, для текста «Уделите 45 минут своей форме»

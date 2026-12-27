@@ -22,10 +22,13 @@ const login = {
     yandex: YANDEX_CLIENT_ID && YANDEX_CLIENT_SECRET ? { clientId: YANDEX_CLIENT_ID, clientSecret: YANDEX_CLIENT_SECRET } : null,
   },
 };
-const app = createApp({ db, push, origins, login, secret: SECRET, trustProxy: TRUST_PROXY === '1', phoneAuth: PHONE_AUTH === '1', log: (...a) => console.error(...a) });
+const app = createApp({ db, push, origins, login, appUrl: PUBLIC_URL || '', secret: SECRET, trustProxy: TRUST_PROXY === '1', phoneAuth: PHONE_AUTH === '1', log: (...a) => console.error(...a) });
 const server = http.createServer(app.handler);
 app.attachWs(server);
 server.listen(+PORT, () => console.log('forma-backend на порту ' + PORT));
+// рассылки по расписанию (итоги недели): проверка раз в 5 минут, дубли исключает таблица push_sent
+const schedTimer = push ? setInterval(() => app.tick().catch((e) => console.error('tick', e && e.message)), 300e3) : null;
+schedTimer && schedTimer.unref();
 if (login.tg && PUBLIC_URL) {   // адрес webhook содержит секрет; ошибка не мешает работе (Telegram может быть недоступен с сервера)
   tgApi('setWebhook', { url: PUBLIC_URL.replace(/\/+$/, '') + '/v1/tg/hook/' + TG_SECRET, secret_token: TG_SECRET, allowed_updates: ['message'] }).then(() => console.log('telegram webhook установлен'), (e) => console.error('telegram webhook:', e.message));
 }
