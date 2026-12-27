@@ -197,3 +197,19 @@ CREATE TABLE IF NOT EXISTS push_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE push_state ADD COLUMN IF NOT EXISTS mins int;   -- длительность тренировки по плану, для текста «Уделите 45 минут своей форме»
+
+-- ===== Переключатели пушей, взвешивание, тихие часы (28 декабря 2026) =====
+CREATE TABLE IF NOT EXISTS push_prefs (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  prefs   jsonb NOT NULL DEFAULT '{}'
+);
+ALTER TABLE push_state ADD COLUMN IF NOT EXISTS wlast  date;    -- последнее взвешивание
+ALTER TABLE push_state ADD COLUMN IF NOT EXISTS wmode  text;    -- daily | weekly | off
+ALTER TABLE push_state ADD COLUMN IF NOT EXISTS recent jsonb;   -- даты тренировок за две недели (для итогов без синхронизации)
+-- события клиентов, отложенные тихими часами до утра
+CREATE TABLE IF NOT EXISTS push_queue (
+  id         bigserial PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  payload    jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);

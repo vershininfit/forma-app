@@ -1,4 +1,4 @@
-import { makeScheduler, validTz } from './sched.js';
+import { makeScheduler, validTz, loadPrefs, quietNow, userTz, isTime, PREF_KEYS, PREF_TIMES } from './sched.js';
 import { declarative } from './push.js';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -18,7 +18,7 @@ class HttpError extends Error {
 }
 const bad = (code, extra) => new HttpError(400, code, extra);
 
-export function createApp({ db, secret, trustProxy = false, log = () => {}, sms = { send: async () => {} }, demo = null, smsDailyCap = 500, phoneAuth = false, push = null, origins = null, login = {}, appUrl = '' }) {
+export function createApp({ db, secret, trustProxy = false, log = () => {}, sms = { send: async () => {} }, demo = null, smsDailyCap = 500, phoneAuth = false, push = null, origins = null, login = {}, appUrl = '', clock = () => new Date() }) {
   if (!secret || secret.length < 32) throw new Error('SECRET must be at least 32 chars');
   const lim = new Limiter();
   const restT = new Map();   // таймеры «Отдых окончен» по пользователю
@@ -55,6 +55,21 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       catch (e) { if (e && e.gone) db.query('DELETE FROM push_subs WHERE endpoint=$1', [s.endpoint]).catch(() => {}); }
     }));
     return n;
+  }
+
+  // событие клиента для тренера: в тихие часы (22:00–8:00) ждёт утра
+  async function notifyEvent(to, payload, prefs) {
+    if (prefs.quiet && quietNow(await userTz(db, to), clock())) { await db.query('INSERT INTO push_queue(user_id, payload) VALUES($1,$2::jsonb)', [to, JSON.stringify(payload)]); return 0; }
+    return notify(to, payload);
+  }
+
+  // Личный рекорд: вес в упражнении больше всего, что было раньше (первое выполнение рекордом не считаем)
+  async function newRecord(userId, list) {
+    const top = (s) => { const m = new Map(); for (const x of s.ex || []) { if (!x || x.mode === 'time') continue; for (const q of x.sets || []) { const w = Number(q && q.w) || 0; if (q && q.done !== false && w > 0 && (!m.has(x.id) || w > m.get(x.id).w)) m.set(x.id, { w, v: q.v, n: x.n }); } } return m; };
+    const old = (await db.query('SELECT payload FROM sessions WHERE user_id=$1 AND NOT (id = ANY($2::text[])) ORDER BY d DESC LIMIT 500', [userId, list.map((s) => s.id)])).rows;
+    const best = new Map(); for (const r of old) for (const [id, v] of top(r.payload)) if (!best.has(id) || v.w > best.get(id)) best.set(id, v.w);
+    for (const s of list) for (const [id, v] of top(s)) if (best.has(id) && v.w > best.get(id)) return String(v.n || 'Упражнение').slice(0, 60) + ': ' + String(v.w).replace('.', ',') + ' кг' + (Number(v.v) ? ' × ' + Number(v.v) : '');
+    return null;
   }
 
   // ---------- вспомогательное ----------
@@ -273,7 +288,15 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       const sessions = fresh.slice(-5).map((s) => ({ id: s.id, d: s.d, wn: String(s.wn || '').slice(0, 80), pct: Math.round(Number(s.pct) || 0) }));
       await emitTx(lk.coach_id, 'client.session', { clientId: u.id, name, sessions });
       const body = fresh.length === 1 ? 'Тренировка «' + (last.wn || 'без названия') + '» завершена · ' + Math.round(Number(last.pct)) + '%' : 'Завершено тренировок: ' + fresh.length;
-      await notify(lk.coach_id, { k: 'session', title: name, body: String(body).slice(0, 140), tag: 's-' + u.id, cid: u.id, d: last.d, sid: last.id, url: './?push=session&cid=' + u.id + '&d=' + last.d + '&sid=' + encodeURIComponent(last.id) });
+      // одна тренировка — один пуш: дискомфорт важнее рекорда, рекорд важнее «завершил»
+      const prefs = await loadPrefs(db, lk.coach_id);
+      const sore = [...new Set(fresh.flatMap((s) => (s.ex || []).filter((x) => x && x.pain).map((x) => String(x.n || 'упражнение').slice(0, 60))))];
+      const rec = prefs.pr ? await newRecord(u.id, fresh) : null;
+      const done = 'тренировка ' + Math.round(Number(last.pct)) + '%';
+      let title = name, text = body, on = prefs.session;
+      if (prefs.pain && sore.length) { title = name + ': дискомфорт'; text = sore.join(', ') + ' · ' + done; on = true; }
+      else if (rec) { title = name + ': новый рекорд'; text = rec + ' · ' + done; on = true; }
+      if (on) await notifyEvent(lk.coach_id, { k: 'session', title, body: String(text).slice(0, 140), tag: 's-' + u.id, cid: u.id, d: last.d, sid: last.id, url: './?push=session&cid=' + u.id + '&d=' + last.d + '&sid=' + encodeURIComponent(last.id) }, prefs);
     } catch (e) { log('push session', e && e.message); }
   }
 
@@ -295,6 +318,16 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const n = await notify(u.id, { k: 'test', title: 'Forma', body: 'Уведомления работают', tag: 'test', url: './' });
     return { ok: true, sent: n };
   });
+  route('GET', /^\/v1\/push\/prefs$/, async ({ req }) => { const u = await auth(req); return { prefs: await loadPrefs(db, u.id) }; });
+  route('POST', /^\/v1\/push\/prefs$/, async ({ req, body }) => {
+    const u = await auth(req);
+    if (!lim.hit('pprefs:' + u.id, 120, 600e3)) throw new HttpError(429, 'rate_limited');
+    const own = ((await db.query('SELECT prefs FROM push_prefs WHERE user_id=$1', [u.id])).rows[0] || {}).prefs || {};
+    for (const k of PREF_KEYS) if (typeof (body && body[k]) === 'boolean') own[k] = body[k];
+    for (const k of PREF_TIMES) if (body && (isTime(body[k]) || body[k] === '')) own[k] = body[k];
+    await db.query('INSERT INTO push_prefs(user_id, prefs) VALUES($1,$2::jsonb) ON CONFLICT (user_id) DO UPDATE SET prefs=EXCLUDED.prefs', [u.id, JSON.stringify(own)]);
+    return { prefs: await loadPrefs(db, u.id) };
+  });
   // состояние для напоминаний: дни плана (0 = понедельник), время тренировки, включены ли напоминания, дата последней тренировки
   route('POST', /^\/v1\/push\/state$/, async ({ req, body }) => {
     const u = await auth(req); body = body || {};
@@ -303,7 +336,10 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const at = typeof body.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.at) ? body.at : null;
     const last = typeof body.last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.last) && !isNaN(Date.parse(body.last)) ? body.last : null;
     const rem = body.rem !== false, mins = Number.isInteger(body.mins) && body.mins >= 5 && body.mins <= 240 ? body.mins : null;
-    await db.query('INSERT INTO push_state(user_id, days, at, rem, last, mins, updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT (user_id) DO UPDATE SET days=EXCLUDED.days, at=EXCLUDED.at, rem=EXCLUDED.rem, mins=EXCLUDED.mins, last=GREATEST(EXCLUDED.last, push_state.last), updated_at=now()', [u.id, JSON.stringify(days), at, rem, last, mins]);
+    const day = (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(Date.parse(x));
+    const wlast = day(body.wlast) ? body.wlast : null, wmode = ['daily', 'weekly', 'off'].includes(body.wmode) ? body.wmode : null;
+    const recent = Array.isArray(body.recent) ? JSON.stringify(body.recent.filter(day).slice(-30)) : null;
+    await db.query('INSERT INTO push_state(user_id, days, at, rem, last, mins, wlast, wmode, recent, updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,now()) ON CONFLICT (user_id) DO UPDATE SET days=EXCLUDED.days, at=EXCLUDED.at, rem=EXCLUDED.rem, mins=EXCLUDED.mins, last=GREATEST(EXCLUDED.last, push_state.last), wlast=GREATEST(EXCLUDED.wlast, push_state.wlast), wmode=COALESCE(EXCLUDED.wmode, push_state.wmode), recent=COALESCE(EXCLUDED.recent, push_state.recent), updated_at=now()', [u.id, JSON.stringify(days), at, rem, last, mins, wlast, wmode, recent]);
     return { ok: true };
   });
   // «Отдых окончен», когда приложение свёрнуто: приложение сообщает время конца отдыха, сервер присылает push в этот момент.

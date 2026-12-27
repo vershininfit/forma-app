@@ -26,7 +26,8 @@ async function fakeFetch(url, o = {}) {
 }
 let lastSms = null; const pushed = [];
 const mockPush = { publicKey: 'PUBKEY', send: async (s, p) => { if (s.endpoint.includes('/gone/')) { const e = new Error('gone'); e.gone = true; throw e; } pushed.push({ s, p }); } };
-const app = createApp({ db, secret: 'x'.repeat(40), sms: { send: async (p, t) => { lastSms = { p, t }; } }, demo: { phone: '+79990000000', code: '123456' }, phoneAuth: true, push: mockPush,
+let clockAt = '2026-12-21T09:00:00Z';   // полдень по Москве: тесты пушей не зависят от времени запуска
+const app = createApp({ clock: () => new Date(clockAt), db, secret: 'x'.repeat(40), sms: { send: async (p, t) => { lastSms = { p, t }; } }, demo: { phone: '+79990000000', code: '123456' }, phoneAuth: true, push: mockPush,
   login: { tg: { botName: 'forma_test_bot', secret: 'S'.repeat(24), api: async (m, pl) => { tgSent.push({ m, pl }); } }, oauth: { redirect: 'https://appforma.test/', vk: { clientId: '777' }, yandex: { clientId: 'yid', clientSecret: 'ysec' }, fetch: fakeFetch } } });
 const server = http.createServer(app.handler); const wsh = app.attachWs(server);
 await new Promise((r) => server.listen(0, r));
@@ -330,6 +331,37 @@ pp = await tickN('2027-01-02T21:00:00Z'); assert.equal(pp.length, 2); assert.equ
 assert.equal((await tickN('2027-01-02T22:10:00Z')).length, 0); ok('не больше одного пуша в день: в воскресенье итоги недели заменяют напоминание');
 assert.equal(remindHour('07:30'), 7); assert.equal(remindHour('23:00'), 21); assert.equal(remindHour(null), 18); assert.equal(todayText(null).body, 'Ваша форма ждёт 💚'); assert.equal(todayText('07:00', 21).body, 'В 07:00 уделите 21 минуту своей форме 💚'); assert.equal(todayText(null, 20).body, 'Уделите 20 минут своей форме 💚'); assert.equal(todayText('19:00', 999).body, 'Тренировка в 19:00. Ваша форма ждёт 💚'); ok('час напоминания: за час до тренировки, с 7:00 до 21:00');
 assert.equal((await api('POST', '/v1/push/state', null, { days: [1] })).s, 401); ok('без входа состояние не принимается');
+}
+// 13ж. переключатели, дискомфорт, рекорд, тихие часы, пропавший клиент, взвешивание
+{
+const mine = () => pushed.filter((x) => x.s.endpoint === EP('t1'));
+const send = async (id, pct, ex) => { pushed.length = 0; await api('POST', '/v1/sync', M2.token, { sessions: [{ id, d: todayMsk, wn: 'Силовая', pct, ex }] }); await wait(150); return mine(); };
+const squat = (w, pain) => [{ id: '7', n: 'Присед', mode: 'kg', pain, sets: [{ v: 10, w, done: true }] }];
+await api('POST', '/v1/link', M2.token, { code: T.invite || (await api('GET', '/v1/me', T.token)).b.invite, consent: 'v1' });
+let g = await api('GET', '/v1/push/prefs', T.token); assert.equal(g.b.prefs.pain, true); assert.equal(g.b.prefs.weight, true); assert.equal((await api('GET', '/v1/push/prefs', M2.token)).b.prefs.weight, false); ok('настройки пушей: взвешивание по умолчанию только у тренера');
+await send('pr-0', 80, squat(18));
+let pp = await send('pr-1', 90, squat(20)); assert.equal(pp.length, 1); assert.match(pp[0].p.title, /новый рекорд/); assert.match(pp[0].p.body, /Присед: 20 кг × 10 · тренировка 90%/); ok('личный рекорд клиента: один пуш тренеру');
+pp = await send('pain-1', 70, squat(22, 1)); assert.equal(pp.length, 1); assert.match(pp[0].p.title, /дискомфорт/); assert.match(pp[0].p.body, /Присед/); ok('дискомфорт важнее рекорда и приходит одним пушем');
+await api('POST', '/v1/push/prefs', T.token, { session: false, pain: false, pr: false });
+assert.equal((await send('off-1', 70, squat(30, 1))).length, 0); ok('выключенные переключатели: пушей нет');
+await api('POST', '/v1/push/prefs', T.token, { session: true, pain: true, pr: true });
+clockAt = '2026-12-21T20:30:00Z';   // 23:30 по Москве
+assert.equal((await send('q-1', 60, squat(10))).length, 0);
+pushed.length = 0; await app.tick(new Date('2026-12-22T01:00:00Z')); assert.equal(mine().length, 0);
+pushed.length = 0; await app.tick(new Date('2026-12-22T05:02:00Z')); assert.equal(mine().length, 1); ok('тихие часы: событие клиента ждёт 8:00');
+clockAt = '2026-12-21T09:00:00Z';
+await db.query('DELETE FROM sessions WHERE user_id=$1', [M2.userId]);
+await db.query("INSERT INTO sessions(user_id,id,d,payload) VALUES($1,'old','2027-03-01','{\"pct\":50}')", [M2.userId]);
+pushed.length = 0; await app.tick(new Date('2027-03-07T08:05:00Z')); assert.equal(mine().filter((x) => /нет тренировок 6 дней/.test(x.p.title)).length, 1);
+pushed.length = 0; await app.tick(new Date('2027-03-08T08:05:00Z')); assert.equal(mine().filter((x) => /нет тренировок/.test(x.p.title)).length, 0); ok('клиент пропал на 6 дней: один пуш тренеру в 11:00');
+await api('POST', '/v1/push/state', T.token, { days: [], rem: false, wlast: '2027-04-01', wmode: 'daily' });
+pushed.length = 0; await app.tick(new Date('2027-04-02T05:35:00Z')); assert.equal(mine().filter((x) => x.p.k === 'weight').length, 1);
+pushed.length = 0; await app.tick(new Date('2027-04-02T05:45:00Z')); assert.equal(mine().length, 0);
+await api('POST', '/v1/push/state', T.token, { days: [], rem: false, wlast: '2027-04-03' });
+pushed.length = 0; await app.tick(new Date('2027-04-03T05:35:00Z')); assert.equal(mine().filter((x) => x.p.k === 'weight').length, 0); ok('взвешивание: утром один раз и только если вес не внесён');
+await api('POST', '/v1/push/prefs', T.token, { weightAt: '10:00' });
+pushed.length = 0; await app.tick(new Date('2027-04-05T05:35:00Z')); assert.equal(mine().filter((x) => x.p.k === 'weight').length, 0);
+pushed.length = 0; await app.tick(new Date('2027-04-05T07:05:00Z')); assert.equal(mine().filter((x) => x.p.k === 'weight').length, 1); ok('взвешивание приходит в выбранное время');
 }
 // 13е. «Отдых окончен» при свёрнутом приложении
 {
