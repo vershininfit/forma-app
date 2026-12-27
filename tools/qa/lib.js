@@ -10,6 +10,7 @@ async function open(opts={}){
   const vp=opts.vp||{width:390,height:844};
   const ctx=await b.newContext({viewport:vp,deviceScaleFactor:opts.dpr||2,isMobile:true,hasTouch:true,locale:'ru-RU',timezoneId:'Europe/Moscow',...(opts.ctx||{})});
   if(opts.state) await ctx.addInitScript(st=>{ if(!sessionStorage.getItem('__seeded')){ for(const k in st) localStorage.setItem(k,st[k]); sessionStorage.setItem('__seeded','1'); } }, opts.state);
+  if(!opts.splash) await ctx.addInitScript(()=>{try{sessionStorage.setItem('forma.splash','1')}catch(e){}});   // заставку в проверках пропускаем
   await shift(ctx);
   const p=await ctx.newPage(); const log=[];
   p.on('console',m=>{if(m.type()==='error')log.push({k:'console',t:m.text().slice(0,300),u:m.location().url?.slice(-40)})});
