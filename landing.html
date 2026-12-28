@@ -204,26 +204,156 @@ h2{font:300 clamp(28px,4.2vw,42px)/1.14 Onest;letter-spacing:-.015em;margin:10px
 </div></section>
 
 <style>
-.bodyw{position:relative;width:min(380px,92vw);aspect-ratio:2/3}
-.bodyw img,.bodyw .ly{position:absolute;inset:0;width:100%;height:100%}
-.ly{-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;mix-blend-mode:multiply;opacity:0;transition:opacity 1.1s cubic-bezier(.2,.7,.2,1)}
-.lv{display:flex;flex-direction:column;gap:11px;margin-top:20px;width:100%;max-width:400px}
-.lv div{display:flex;align-items:center;gap:12px;font:300 14px Onest}.lv span:first-child{width:96px}
-.lv .bar{flex:1;height:6px;border-radius:3px;background:#F1EFEB;overflow:hidden}.lv .bar i{display:block;height:100%;width:0;transition:width 1.2s cubic-bezier(.2,.7,.2,1)}
 .tabs{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:22px;flex-wrap:wrap}
 .tabs button{padding:8px 14px;border-radius:18px;font:400 13px Onest;transition:all .3s}
 .tabs button.on{background:#fff;box-shadow:0 0 0 1px var(--line),0 4px 10px rgba(0,0,0,.06)}
+.ft-g{display:grid;grid-template-columns:47% minmax(0,1fr);gap:8px;align-items:center;margin-top:14px}
+@media(min-width:900px){.ft-g{grid-template-columns:1fr 1fr;gap:60px;max-width:920px}}
+.ft-fig{position:relative;height:440px;height:clamp(380px,56svh,470px);margin-left:-12px}
+@media(min-width:900px){.ft-fig{height:600px;margin-left:0}}
+.ft-view{position:absolute;inset:0 0 40px;overflow:hidden}
+.ft-view canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .7s}.ft-view canvas.on{opacity:1}
+.ft-pts{position:absolute;inset:0 0 40px;overflow:hidden}
+.ft-p{position:absolute;left:0;top:0;width:36px;height:36px;margin:-18px 0 0 -18px;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s}
+.ft-p.v{opacity:1}.ft-p:not(.v){pointer-events:none}
+.ft-p i{width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.3px rgba(28,27,25,.6),0 2px 6px rgba(28,27,25,.18);transition:transform .25s cubic-bezier(.3,1.4,.45,1),background .2s,box-shadow .2s}
+.ft-p b{position:absolute;width:22px;height:22px;border-radius:50%;box-shadow:0 0 0 1px rgba(28,27,25,.13);animation:ftbr 1.8s ease-in-out infinite}
+@keyframes ftbr{0%,100%{transform:scale(.92);opacity:.7}50%{transform:scale(1.16);opacity:1}}
+.ft-p.sel i{background:var(--k);box-shadow:0 0 0 2px #fff,0 2px 10px var(--k)}
+.ft-p.hit i{transform:scale(.72)}.ft-p.hit b{animation:ftrp .48s cubic-bezier(.2,.8,.2,1) 1}
+@keyframes ftrp{0%{transform:scale(.6);opacity:1;box-shadow:0 0 0 1px var(--k)}100%{transform:scale(3.1);opacity:0;box-shadow:0 0 0 1px var(--k)}}
+.ft-fg{position:absolute;left:0;top:0;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:radial-gradient(circle,rgba(28,27,25,.16),rgba(28,27,25,.09) 62%,transparent 72%);pointer-events:none;opacity:0}
+.ft-wd{position:absolute;left:0;right:0;bottom:0;text-align:center;font:400 26px/36px var(--serif);opacity:0;transform:translateY(8px);filter:blur(4px);transition:opacity .3s,transform .45s cubic-bezier(.22,1,.36,1),filter .3s}
+.ft-wd.on{opacity:1;transform:none;filter:none}
+.ft-l{list-style:none;margin:0 0 40px;padding:0;display:flex;flex-direction:column;gap:22px}
+.ft-l li{display:flex;gap:10px;align-items:flex-start;font:300 14px/1.45 Onest;opacity:0;transform:translateX(18px);transition:opacity .45s,transform .6s cubic-bezier(.22,1,.36,1)}
+.ft-l li.in{opacity:1;transform:none}
+.ft-ck{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;transition:background .3s .2s,border-color .3s .2s,transform .5s .2s cubic-bezier(.3,1.9,.5,1);transform:scale(.8)}
+.ft-ck svg{width:11px;height:11px}.ft-ck path{stroke-dasharray:14;stroke-dashoffset:14;transition:stroke-dashoffset .35s .32s}
+.ft-l li.in .ft-ck{background:#E6F4EC;border-color:var(--green);transform:none}.ft-l li.in path{stroke-dashoffset:0}
+@media(min-width:900px){.ft-l{gap:30px}.ft-l li{font-size:17px;gap:14px}.ft-ck{width:26px;height:26px}}
 </style>
-<section class="feat rev" id="f2" style="background:var(--soft)"><div class="wrap fg">
-<div>
-<div class="cap rv">Карта нагрузки</div>
-<h2 class="rv">Фигура меняется гармонично, без перекосов</h2>
-<p class="fp rv">Вы видите, какие мышцы работают сегодня и как нагрузка распределяется за неделю. Ягодицы, спина и плечи получают свою часть, а колени, спина и другие места, которые нужно беречь, не перегружаются.</p>
-<div class="rv" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px"><div class="tabs" id="stabs"><button class="on" data-x="f">Женщина</button><button data-x="m">Мужчина</button></div><div class="tabs" id="mtabs"><button class="on" data-w="0">Ягодицы и спина</button><button data-w="1">Верх тела</button><button data-w="2">Ноги</button></div></div>
-<div class="lv rv" id="mlv"></div>
-</div>
-<div class="cen rv"><div class="bodyw" id="mfig"><img id="mbase" src="img/landing/f_base.webp" alt="Силуэт спереди и сзади" width="512" height="768"></div></div>
-</div></section>
+<section class="feat" id="f2" style="background:var(--soft)"><div class="wrap">
+<div class="cap rv">Акценты</div>
+<h2 class="rv">Тренируйте что хотите</h2>
+<div class="rv" style="margin-top:20px"><div class="tabs" id="ftsx"><button class="on" data-x="f">Женщина</button><button data-x="m">Мужчина</button></div></div>
+<div class="ft-g">
+<div class="ft-fig"><div class="ft-view" id="ftview"><canvas aria-label="Силуэт: выбор групп мышц" role="img"></canvas></div><div class="ft-pts" id="ftpts"></div><div class="ft-wd" id="ftwd"></div></div>
+<ul class="ft-l" id="ftl"><li><span class="ft-ck"><svg viewBox="0 0 12 12" fill="none" stroke="#2a7f4f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3"/></svg></span><span>Создавайте тренировки с&nbsp;акцентом на&nbsp;нужные вам части тела</span></li><li><span class="ft-ck"><svg viewBox="0 0 12 12" fill="none" stroke="#2a7f4f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3"/></svg></span><span>Фильтруйте упражнения и&nbsp;выбирайте те, которые подходят именно вам</span></li><li><span class="ft-ck"><svg viewBox="0 0 12 12" fill="none" stroke="#2a7f4f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3"/></svg></span><span>Выбирайте готовые программы, которые помогут улучшить всё тело или дать акцент на&nbsp;рост желаемых мышц</span></li></ul>
+</div></div></section>
+<script>
+(function(){
+var IMG={"f": {"b": "img/landing/f_body.webp", "m": "img/landing/f_mask.webp"}, "m": {"b": "img/landing/m_body.webp", "m": "img/landing/m_mask.webp"}};
+var sec=document.getElementById('f2'),view=document.getElementById('ftview'),cv=view.querySelector('canvas'),pts=document.getElementById('ftpts'),wd=document.getElementById('ftwd');
+var LI=[].slice.call(document.querySelectorAll('#ftl li'));
+var G='#4FB874',R='#E0572F',NM={gl:'Ягодицы',bk:'Спина',sh:'Плечи',cr:'Пресс',ch:'Грудь'};
+var fg=document.createElement('div');fg.className='ft-fg';
+var FIG={
+f:{ax:[214,554],z:['gl','bk','sh','cr'],k:{gl:0,bk:1,sh:0,cr:1},
+ d:{gl:[1,[[-50,512],[50,512]]],bk:[1,[[0,292]]],sh:[0,[[-97,238],[97,238]]],cr:[0,[[0,388]]]},
+ cam:{gl:[0,512,660],bk:[0,330,700],sh:[0,280,660],cr:[0,392,640]}},
+m:{ax:[201,569],z:['ch','sh','cr','bk'],k:{ch:0,sh:1,cr:0,bk:1},
+ d:{ch:[0,[[-42,276],[42,276]]],sh:[0,[[-101,254],[101,254]]],cr:[0,[[0,386]]],bk:[1,[[0,318]]]},
+ cam:{ch:[0,292,680],sh:[0,290,700],cr:[0,400,660],bk:[0,340,720]}}};
+/* [секунда, действие, что] */
+var ACT={
+f:{s:[[1.2,'view',1],[2,'tap','gl'],[3.7,'tap','bk'],[5.3,'wide'],[5.35,'view',0],[6.3,'tap','sh'],[7.8,'tap','cr'],[9.3,'wide']],end:11.4},
+m:{s:[[1.6,'tap','ch'],[3.2,'tap','sh'],[4.8,'tap','cr'],[6.4,'wide'],[6.45,'view',1],[7.4,'tap','bk'],[9.1,'wide'],[9.15,'view',0]],end:11.5}};
+var still=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+function allTicks(){LI.forEach(function(l,i){setTimeout(function(){l.classList.add('in')},i*180)})}
+function tick(n){if(LI[n])LI[n].classList.add('in')}
+var gl,U,P;
+function init(){
+ gl=cv.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:!!window.__cap});if(!gl)return false;
+ var VS='#version 300 es\nin vec2 p;out vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+ var FS=`#version 300 es
+precision highp float;in vec2 v;out vec4 o;
+uniform sampler2D uB,uM;uniform vec2 uS;uniform vec3 uCam;uniform vec2 uAx;uniform float uV,uK,uT;
+uniform vec4 uZ,uR,uP;uniform vec2 uD[8];uniform vec3 uC[4];uniform vec2 uCh[4];
+// zone i: channel uCh[i].x, side uCh[i].y, tap points uD[2i],uD[2i+1]
+float msk(vec2 q,int c,float ax){vec3 m=texture(uM,vec2((q.x+ax)/768.,q.y/1152.)).rgb;return c==0?m.r:c==1?m.g:m.b;}
+vec3 side(vec2 q,float ax,float sd){
+ vec2 w=q;
+ for(int i=0;i<4;i++){if(abs(uCh[i].y-sd)>.5&&uCh[i].x<1.5)continue;if(uP[i]<.001)continue;
+  for(int j=0;j<2;j++){vec2 d=uD[i*2+j]-q;float r2=dot(d,d);w+=d*uP[i]*exp(-r2/5200.);if(uD[i*2]==uD[i*2+1])break;}}
+ float gx=q.x+ax;float in1=sd<.5?step(0.,gx)*step(gx,384.):step(385.,gx)*step(gx,767.);
+ float l=mix(1.,texture(uB,vec2((w.x+ax)/768.,w.y/1152.)).r,in1);
+ vec3 c=vec3(1.-(1.-l)*uK);
+ vec3 t=vec3(1.);float lift=0.;
+ for(int i=0;i<4;i++){if(uZ[i]<.002)continue;if(abs(uCh[i].y-sd)>.5&&uCh[i].x<1.5)continue;
+  float m=msk(w,int(uCh[i].x),ax)*in1;
+  float a=smoothstep(.18,.86,m);
+  float r=min(distance(q,uD[i*2]),distance(q,uD[i*2+1]));
+  float fr=1.-smoothstep(uR[i]-70.,uR[i],r);
+  float glow=exp(-pow((r-uR[i]+46.)/26.,2.))*a*(1.-smoothstep(120.,230.,uR[i]));
+  float body=a*fr*uZ[i]*(.9+.1*sin(uT*2.1));
+  float form=mix(.72,1.,smoothstep(.55,1.,l));
+  t=mix(t,mix(uC[i],vec3(1.),.40)*form,body*.7);
+  t=mix(t,mix(uC[i],vec3(1.),.7),glow*.35*uZ[i]);}
+ return c*t;}
+void main(){vec2 q=vec2((v.x-.5)*uS.x,(.5-v.y)*uS.y)*(uCam.z/uS.y)+uCam.xy;
+ vec3 a=uV<.999?side(q,uAx.x,0.):vec3(1.),b=uV>.001?side(q,uAx.y,1.):vec3(1.);
+ // dissolve travels softly across the body
+ float k=smoothstep(0.,1.,uV);
+ vec3 c=1.-((1.-a)*(1.-k)+(1.-b)*k);
+ float e=smoothstep(0.,.09,v.x)*smoothstep(0.,.09,1.-v.x)*smoothstep(0.,.05,v.y)*smoothstep(0.,.05,1.-v.y);c=mix(vec3(1.),c,e);o=vec4(c*vec3(.980,.976,.969),1.);}`;
+ function sh(t,s){var x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x}
+ P=gl.createProgram();gl.attachShader(P,sh(35633,VS));gl.attachShader(P,sh(35632,FS));gl.linkProgram(P);if(!gl.getProgramParameter(P,35714))return false;gl.useProgram(P);
+ U={};['uB','uM','uS','uCam','uAx','uV','uK','uT','uZ','uR','uP','uD','uC','uCh'].forEach(function(n){U[n]=gl.getUniformLocation(P,n)});
+ var vb=gl.createBuffer();gl.bindBuffer(34962,vb);gl.bufferData(34962,new Float32Array([-1,-1,1,-1,-1,1,1,1]),35044);var pl=gl.getAttribLocation(P,'p');gl.enableVertexAttribArray(pl);gl.vertexAttribPointer(pl,2,5126,false,0,0);
+ gl.uniform1i(U.uB,0);gl.uniform1i(U.uM,1);return true}
+var TX={};function load(s){if(TX[s])return TX[s];return TX[s]=Promise.all([IMG[s].b,IMG[s].m].map(function(u,i){return new Promise(function(ok,no){var im=new Image();im.onload=function(){var t=gl.createTexture();gl.activeTexture(33984+5);gl.bindTexture(3553,t);
+ if(i)gl.texImage2D(3553,0,6408,6408,5121,im);else gl.texImage2D(3553,0,33321,6403,5121,im);
+ gl.generateMipmap(3553);gl.texParameteri(3553,10241,9987);gl.texParameteri(3553,10240,9729);gl.texParameteri(3553,10242,33071);gl.texParameteri(3553,10243,33071);ok(t)};im.onerror=no;im.src=u})}))}
+var S='f',F=FIG.f,T=0,si=0,auto=true,idle=0,side=0,vt=0,act='',sel={},Z={},cam={x:0,y:512,h:1200},v={x:0,y:0,h:0},tg=[0,512,1150],lt=[0,512,1150],K=.4,dots=[],fin=null,TXr=null,taps=0;
+var WIDE=[0,512,1130],col=function(z){return F.k[z]?R:G},rgb=function(h){return[1,3,5].map(function(i){return parseInt(h.substr(i,2),16)/255})};
+function vib(){try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
+function build(){F=FIG[S];pts.innerHTML='';pts.appendChild(fg);dots=[];Z={};F.z.forEach(function(z){Z[z]={a:0,r:0,p:0,vp:0};
+ (z==='sh'?[0,1]:[F.d[z][0]]).forEach(function(sd){F.d[z][1].forEach(function(p){var e=document.createElement('button');e.className='ft-p';e.setAttribute('aria-label',NM[z]);e.style.setProperty('--k',col(z));e.innerHTML='<b></b><i></i>';e.onclick=function(){hand(z)};pts.appendChild(e);dots.push({e:e,z:z,s:sd,x:p[0],y:p[1]})})})})}
+function reset(){T=0;si=0;auto=true;idle=0;act='';sel={};tg=WIDE.slice();side=0;fin=null;taps=0;word('');for(var z in Z)Z[z].out=1;mark()}
+function mark(){dots.forEach(function(d){d.e.classList.toggle('sel',!!sel[d.z])})}
+var w8='';function word(z){if(z===w8)return;w8=z;wd.classList.remove('on');if(z)setTimeout(function(){if(w8===z){wd.textContent=NM[z];wd.classList.add('on')}},wd.textContent?150:30)}
+function press(z){act=z;sel[z]=1;var q=Z[z];q.out=0;q.r=0;q.a=0;q.vp=2.1;tg=F.cam[z].slice();word(z);mark();tick(taps++);
+ dots.forEach(function(d){if(d.z===z){d.e.classList.remove('hit');void d.e.offsetWidth;d.e.classList.add('hit');setTimeout(function(){d.e.classList.remove('hit')},450)}})}
+function wide(){act='';tg=WIDE.slice();word('')}
+function hand(z){auto=false;idle=0;fin=null;vib();allTicks();if(act===z){delete sel[z];Z[z].out=1;mark();wide();return}var sd=z==='sh'?side:F.d[z][0];side=sd;press(z)}
+var ss=function(a,b,x){x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+function step(dt){if(!TXr)return;T+=dt;
+ if(auto){var A=ACT[S];while(si<A.s.length&&T>=A.s[si][0]){var c=A.s[si++];if(c[1]==='view')side=c[2];else if(c[1]==='tap')press(c[2]);else wide()}
+  fin=null;for(var i=0;i<A.s.length;i++)if(A.s[i][1]==='tap'){var u=T-A.s[i][0];if(u>-.4&&u<.25)fin={z:A.s[i][2],u:u}}
+  if(T>=A.end)reset()}
+ else{idle+=dt;if(idle>6){wide();if(idle>7)reset()}}
+ /* камера: смягчённая цель + пружина без перелёта */
+ var w=6.2,q=1-Math.exp(-dt*11);for(var j=0;j<3;j++)lt[j]+=(tg[j]-lt[j])*q;
+ ['x','y','h'].forEach(function(n,k){v[n]+=(w*w*(lt[k]-cam[n])-2*w*v[n])*dt;cam[n]+=v[n]*dt});
+ vt+=Math.max(-dt/.48,Math.min(dt/.48,side-vt));K+=(.4+.1*ss(1100,700,cam.h)-K)*q;
+ for(var z in Z){var o=Z[z];
+  if(o.out){o.a*=Math.exp(-dt*6.4)}else if(sel[z]){o.a+=((act===z||!act?1:.62)-o.a)*(1-Math.exp(-dt*8));o.r+=dt*Math.max(90,420-o.r*.7)}
+  var tp=act===z?.045:0;o.vp+=((tp-o.p)*240-o.vp*19)*dt;o.p+=o.vp*dt}}
+function draw(tm){if(!TXr)return;var r=Math.min(window.devicePixelRatio||1,3),cw=view.clientWidth,ch=view.clientHeight,w=Math.round(cw*r),h=Math.round(ch*r);if(!cw)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);
+ var H=cam.h,mw=H>900?330:240*H/660;if(H*cw/ch<mw)H=mw*ch/cw;
+ gl.activeTexture(33984);gl.bindTexture(3553,TXr[0]);gl.activeTexture(33985);gl.bindTexture(3553,TXr[1]);
+ gl.uniform2f(U.uS,cw,ch);gl.uniform3f(U.uCam,cam.x,cam.y,H);gl.uniform2fv(U.uAx,F.ax);gl.uniform1f(U.uV,vt);gl.uniform1f(U.uK,K);gl.uniform1f(U.uT,tm*2);
+ var a=[],rr=[],p=[],d=[],c=[],m=[];F.z.forEach(function(z){var o=Z[z],q=F.d[z][1];a.push(o.a);rr.push(o.r+40*(o.r>0));p.push(Math.max(-.02,o.p));d=d.concat(q[0],q[1]||q[0]);c=c.concat(rgb(col(z)));m.push(z==='sh'?2:z==='bk'||z==='cr'?1:0,F.d[z][0])});
+ gl.uniform4fv(U.uZ,a);gl.uniform4fv(U.uR,rr);gl.uniform4fv(U.uP,p);gl.uniform2fv(U.uD,d);gl.uniform3fv(U.uC,c);gl.uniform2fv(U.uCh,m);gl.drawArrays(5,0,4);
+ var k=ch/H,X=function(x){return cw/2+(x-cam.x)*k},Y=function(y){return ch/2+(y-cam.y)*k},f=null;
+ dots.forEach(function(D){var x=X(D.x),y=Y(D.y),on=Math.abs(vt-D.s)<.12&&D.s===side&&y>20&&y<ch-20;D.e.classList.toggle('v',on);D.e.style.transform='translate3d('+x.toFixed(2)+'px,'+y.toFixed(2)+'px,0)';if(fin&&D.z===fin.z&&D.s===side)f=D});
+ if(f){var u=fin.u,e=ss(-.4,-.06,u),dn=ss(-.08,0,u)*(1-ss(.03,.16,u));fg.style.opacity=(ss(-.4,-.2,u)*(1-ss(.06,.24,u))).toFixed(3);fg.style.transform='translate3d('+(X(f.x)+(1-e)*30).toFixed(2)+'px,'+(Y(f.y)+(1-e)*50).toFixed(2)+'px,0) scale('+(1.18-.3*dn).toFixed(3)+')'}else fg.style.opacity=0}
+function show(s){S=s;cv.classList.remove('on');TXr=null;pts.innerHTML='';
+ load(s).then(function(t){if(S!==s)return;TXr=t;build();reset();cam={x:0,y:512,h:1200};v={x:0,y:0,h:0};lt=WIDE.slice();vt=0;cv.classList.add('on')}).catch(fallback)}
+function fallback(){allTicks();view.style.background='url('+IMG[S].b+') left center/200% auto no-repeat';view.style.mixBlendMode='multiply';cv.style.display='none'}
+var started=false,vis=false,raf=0,pt=0;
+function kick(){if(vis&&gl&&!raf&&!window.__cap){pt=performance.now();if(still){auto=false;idle=-1e9}raf=requestAnimationFrame(loop)}}
+function loop(n){raf=0;if(!vis)return;var dt=Math.min(.034,Math.max(0,(n-pt)/1000));pt=n;if(!document.hidden){step(dt);draw(n/1000)}raf=requestAnimationFrame(loop)}
+function start(){if(started)return;started=true;if(!init()){gl=null;fallback();return}show(S);if(still)allTicks();kick()}
+/* рисунки грузятся заранее, анимация идёт только когда блок на экране */
+new IntersectionObserver(function(es,o){if(es[0].isIntersecting){start();o.disconnect()}},{rootMargin:'700px 0px'}).observe(sec);
+new IntersectionObserver(function(es){vis=es[0].isIntersecting&&es[0].intersectionRatio>=.3;kick()},{threshold:[0,.3,.6]}).observe(view);
+document.getElementById('ftsx').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;vib();[].forEach.call(this.children,function(x){x.classList.toggle('on',x===b)});if(started&&gl)show(b.dataset.x);else S=b.dataset.x});
+window.FT={run:function(s){for(var t=0;t<s;t+=1/60)step(1/60);draw(T)},ready:function(){return!!TXr}};
+})();
+</script>
+
 
 <style>
 .tbw{border:1px solid var(--line);border-radius:24px;background:#fff;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.05);width:100%;max-width:520px;overflow:hidden}
@@ -485,20 +615,6 @@ var wRun=false;hooks.wph=function(){if(wRun)return;wRun=true;var i=0;
   var iv=setInterval(function(){t--;$('#wt').textContent='1:'+('0'+(t*5)).slice(-2);$('#wring').style.strokeDashoffset=126*(1-t/6);if(t<=0){clearInterval(iv);tm.classList.remove('on');i++;setTimeout(next,600)}},420)}
  setTimeout(next,1600);
  function reset(){$$('.set',ws).forEach(function(r){r.classList.remove('ok')});$('#wrec').classList.remove('on');$('#wpr').style.width='20%';i=0;setTimeout(next,900)}};
-
-/* muscle map on project silhouettes */
-var C=['#E8383D','#F2B01E','#3F8CF0'],GRP=['gl','bk','sh','ch','qd','hm','cr','bi','tr'];
-var W=[[['Ягодицы',38,'gl'],['Спина',27,'bk'],['Плечи',16,'sh']],[['Спина',34,'bk'],['Грудь',26,'ch'],['Плечи',22,'sh']],[['Передняя поверхность бедра',36,'qd'],['Ягодицы',28,'gl'],['Задняя поверхность бедра',20,'hm']]];
-var MS={x:'f',w:0},fig=$('#mfig'),L={};
-GRP.forEach(function(g){var d=document.createElement('div');d.className='ly';fig.appendChild(d);L[g]=d});
-function setM(){var w=W[MS.w];$('#mbase').src='img/landing/'+MS.x+'_base.webp';
- GRP.forEach(function(g){var d=L[g],u='url(img/landing/'+MS.x+'_'+g+'.png)';d.style.webkitMaskImage=u;d.style.maskImage=u;d.style.opacity=0});
- w.forEach(function(g,i){var d=L[g[2]];d.style.background=C[i];setTimeout(function(){d.style.opacity=.78},60+i*160)});
- $('#mlv').innerHTML=w.map(function(g,i){return '<div><span>'+g[0].replace(' поверхность бедра',' бедро')+'</span><span class="bar"><i style="background:'+C[i]+'"></i></span><span class="num" style="width:40px;text-align:right">'+g[1]+'%</span></div>'}).join('');
- requestAnimationFrame(function(){requestAnimationFrame(function(){$$('#mlv i').forEach(function(b,i){b.style.width=Math.round(w[i][1]*2.3)+'%'})})})}
-var mDone=false;hooks.f2=function(){if(!mDone){mDone=true;setM()}};
-$('#mtabs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;vib();$$('#mtabs button').forEach(function(x){x.classList.toggle('on',x===b)});MS.w=+b.dataset.w;setM()});
-$('#stabs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;vib();$$('#stabs button').forEach(function(x){x.classList.toggle('on',x===b)});MS.x=b.dataset.x;setM()});
 
 /* progress table */
 var EXS=[['Присед',[30,32.5,32.5,35,37.5,40],[12,12,12,10,10,10]],['Румынская тяга',[35,37.5,40,40,42.5,45],[10,10,10,10,10,10]],['Тяга блока',[25,25,27.5,27.5,30,30],[12,12,12,12,10,12]],['Ягодичный мост',[50,55,55,60,65,70],[12,12,12,12,12,12]]];
