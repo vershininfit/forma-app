@@ -528,5 +528,31 @@ srv2.close(); app2.close();
   s3.close(); app3.close();
 }
 
+{
+  const T = await dev(41), K = await dev(42);
+  const tc = await api('POST', '/v1/coach/claim', T.token, { code: CODE, displayName: 'Валерий' });
+  let q = tc.s === 200 ? tc : null;
+  if (!q) { q = await api('POST', '/v1/coach/claim', B.token, { code: CODE }); }
+  const tt = q.b.token || T.token, inviteCode = q.b.invite;
+  await api('POST', '/v1/link', K.token, { code: inviteCode, consent: 'v1' });
+  const kid = (await api('GET', '/v1/me', K.token)).b.userId || (await api('GET', '/v1/me', K.token)).b.id;
+  const day = new Date(Date.now() + 2 * 86400e3).toISOString().slice(0, 10);
+  const path = '/v1/coach/clients/' + kid + '/online', body = { d: day, t: '19:00', mins: 60, link: 'https://zoom.us/j/123456', note: 'Петли TRX' };
+  assert.equal((await api('POST', path, tt, { ...body, link: 'javascript:alert(1)' })).s, 400);
+  assert.equal((await api('POST', path, tt, { ...body, d: '2020-01-01' })).s, 400);
+  assert.equal((await api('POST', path, K.token, body)).s, 403);
+  assert.equal((await api('POST', path, tt, body)).s, 200);
+  assert.equal((await api('POST', path, tt, body)).s, 409);
+  let l = (await api('GET', '/v1/online', K.token)).b.list; assert.equal(l.length, 1); assert.equal(l[0].coach, false); assert.equal(l[0].link, 'https://zoom.us/j/123456');
+  assert.equal((await api('GET', '/v1/online', tt)).b.list.filter((x) => x.id === l[0].id)[0].coach, true); ok('онлайн-тренировка: назначение, проверки, видна обоим');
+  const feed = await api('POST', '/v1/cal', K.token, { events: [] });
+  const txt = (await (await fetch(base + feed.b.path)).text()).replace(/\r\n /g, '');
+  assert.ok(txt.includes('URL:https://zoom.us/j/123456')); assert.ok(txt.includes('DTSTART:' + day.replace(/-/g, '') + 'T160000Z'));
+  assert.equal((await fetch(base + '/v1/online/' + l[0].key + '.ics')).status, 200); ok('онлайн-тренировка в календаре: ссылка и московское время');
+  assert.equal((await api('DELETE', '/v1/coach/online/' + l[0].id, K.token)).s, 403);
+  assert.equal((await api('DELETE', '/v1/coach/online/' + l[0].id, tt)).s, 200);
+  assert.equal((await api('GET', '/v1/online', K.token)).b.list.length, 0);
+  assert.ok(!(await (await fetch(base + feed.b.path)).text()).includes('zoom.us')); ok('отмена убирает тренировку у клиента и из календаря');
+}
 console.log('\nГотово: ' + n + ' проверок');
 wsh.close(); app.close(); server.close(); await db.close(); process.exit(0);

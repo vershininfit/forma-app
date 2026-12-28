@@ -1,3 +1,4 @@
+import { startMs, SELECT as ONLINE } from './online.js';
 // Рассылки по расписанию, всё по часовому поясу человека и не больше одной в день:
 //  «Итоги недели» — воскресенье 07:00;
 //  «Сегодня по плану» — в день тренировки по плану, за час до её времени, если сегодня ещё не тренировался;
@@ -194,10 +195,27 @@ export function makeScheduler({ db, notify, log = () => {} }) {
     return sent;
   }
 
+  // Онлайн-тренировка через 35 минут или раньше: напоминаем обоим один раз. Тихие часы не действуют: встречу назначил тренер.
+  async function online(now) {
+    const rows = (await db.query(ONLINE + "WHERE NOT o.reminded AND o.d BETWEEN $1::date - 1 AND $1::date + 1", [now.toISOString().slice(0, 10)])).rows;
+    let sent = 0;
+    for (const r of rows) {
+      try {
+        const left = startMs(r.d, r.t) - now.getTime();
+        if (left > 35 * 60000 || left < 0) continue;
+        if (!(await db.query('UPDATE online_sessions SET reminded=true WHERE id=$1 AND NOT reminded RETURNING id', [r.id])).rows.length) continue;
+        for (const [to, who] of [[r.client_id, r.coach_name || 'Тренер'], [r.coach_id, r.client_name || 'Клиент']]) {
+          sent += await notify(to, { k: 'online', title: 'Онлайн-тренировка в ' + r.t + ' МСК', body: who + '. Ссылка на встречу в приложении.', tag: 'online-' + r.d + r.t, url: './?push=online' });
+        }
+      } catch (e) { log('online push', e && e.message); }
+    }
+    return sent;
+  }
+
   // Вызывается раз в несколько минут. Повторный вызов в тот же час ничего не дублирует.
   async function tick(now = new Date()) {
     const queue = await queued(now), week = await weekly(now), today = await reminders(now);
-    return { queue, week, today, weight: await weights(now), lost: await lost(now) };
+    return { queue, week, today, weight: await weights(now), lost: await lost(now), online: await online(now) };
   }
   return { tick };
 }

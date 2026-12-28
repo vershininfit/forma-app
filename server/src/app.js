@@ -1,5 +1,6 @@
 import { makeScheduler, validTz, loadPrefs, quietNow, userTz, isTime, PREF_KEYS, PREF_TIMES } from './sched.js';
 import { cleanEvents, ics, oneEvent } from './cal.js';
+import { startMs, when, cleanLink, SELECT as ONLINE, view as onlineView, calEvent } from './online.js';
 import { declarative } from './push.js';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -482,6 +483,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM weights WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM cal_feeds WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM coach_items WHERE client_id=$1 OR coach_id=$1', [u.id]);
+    await db.query('DELETE FROM online_sessions WHERE client_id=$1 OR coach_id=$1', [u.id]);
     await db.query('DELETE FROM invites WHERE coach_id=$1 OR user_id=$1', [u.id]);
     await db.query('DELETE FROM user_devices WHERE user_id=$1', [u.id]);
     await db.query("UPDATE links SET status=CASE WHEN client_id=$1 THEN 'revoked_by_client' ELSE 'removed_by_coach' END, ended_at=now() WHERE (client_id=$1 OR coach_id=$1) AND status='active'", [u.id]);
@@ -544,6 +546,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       await t.query('INSERT INTO docs(user_id,key,rev,value) SELECT $2,key,rev,value FROM docs WHERE user_id=$1 ON CONFLICT (user_id,key) DO NOTHING', [from, to]);
       await t.query('UPDATE cal_feeds SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM cal_feeds WHERE user_id=$2)', [from, to]);   // подписка на календарь переезжает вместе с кабинетом
       await t.query('UPDATE coach_items SET client_id=$2 WHERE client_id=$1', [from, to]);
+      await t.query('UPDATE online_sessions SET client_id=$2 WHERE client_id=$1', [from, to]);
       if (!(await t.query("SELECT 1 FROM links WHERE client_id=$1 AND status='active'", [to])).rows.length) await t.query("UPDATE links SET client_id=$2 WHERE client_id=$1 AND status='active'", [from, to]);
       else await t.query("UPDATE links SET status='revoked_by_client', ended_at=now() WHERE client_id=$1 AND status='active'", [from]);
       await t.query('UPDATE invites SET user_id=$2 WHERE user_id=$1', [from, to]);
@@ -662,9 +665,11 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   });
   route('GET', /^\/v1\/cal\/([A-Za-z0-9_-]{32})\.ics$/, async ({ req, m }) => {   // читает приложение «Календарь», без входа: доступ по секретной ссылке
     if (!lim.hit('ics:' + ip(req), 600, 3600e3)) throw new HttpError(429, 'rate_limited');
-    const f = (await db.query('SELECT events, updated_at FROM cal_feeds WHERE token=$1', [m[1]])).rows[0];
+    const f = (await db.query('SELECT user_id, events, updated_at FROM cal_feeds WHERE token=$1', [m[1]])).rows[0];
     if (!f) throw new HttpError(404, 'not_found');
-    return { __ics: ics(f.events, f.updated_at) };
+    // онлайн-тренировки добавляет сам сервер: они видны, даже если приложение после назначения не открывали
+    const on = (await db.query(ONLINE + 'WHERE (o.client_id=$1 OR o.coach_id=$1) AND o.d >= current_date - 30 ORDER BY o.d, o.t LIMIT 200', [f.user_id])).rows;
+    return { __ics: ics(f.events.concat(on.map((r) => calEvent(r, f.user_id))), f.updated_at) };
   });
   // ---------- личная ссылка клиенту: кабинет создаётся заранее, ссылка открывает его ----------
   const INV_DAYS = 7, INV_OPENS = 3;
@@ -799,6 +804,48 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     return { sessions, weights, docs, cursor };
   });
 
+  // ---------- онлайн-тренировки ----------
+  const coachName = async (id) => ((await db.query('SELECT display_name FROM coaches WHERE user_id=$1', [id])).rows[0] || {}).display_name || 'Тренер';
+  route('GET', /^\/v1\/online$/, async ({ req }) => {
+    const u = await auth(req);
+    const r = await db.query(ONLINE + 'WHERE (o.client_id=$1 OR o.coach_id=$1) AND o.d >= current_date - 1 ORDER BY o.d, o.t LIMIT 100', [u.id]);
+    return { list: r.rows.map((x) => onlineView(x, u.id)).filter((x) => x.start + x.mins * 60000 > clock().getTime()) };
+  });
+  route('POST', /^\/v1\/coach\/clients\/([0-9a-f-]{36})\/online$/, async ({ req, m, body }) => {
+    const u = await auth(req); needCoach(u); const id = m[1];
+    if (!(await activeLink(u.id, id))) throw new HttpError(404, 'not_your_client');
+    if (!lim.hit('online:' + u.id, 60, 600e3)) throw new HttpError(429, 'rate_limited');
+    const link = cleanLink(body.link); if (!link) throw bad('bad_link');
+    if (!validDate(body.d) || !isTime(body.t)) throw bad('bad_time');
+    const start = startMs(body.d, body.t), left = start - clock().getTime();
+    if (!(left > 0 && left < 400 * 86400e3)) throw bad('past_time');
+    const mins = Number.isInteger(body.mins) && body.mins >= 10 && body.mins <= 240 ? body.mins : 45;
+    const note = String(body.note || '').trim().slice(0, 300);
+    if ((await db.query('SELECT 1 FROM online_sessions WHERE coach_id=$1 AND client_id=$2 AND d=$3::date AND t=$4', [u.id, id, body.d, body.t])).rows.length) throw new HttpError(409, 'already_planned');
+    // если до начала меньше 40 минут, само приглашение и есть напоминание
+    await db.query('INSERT INTO online_sessions(coach_id,client_id,d,t,mins,link,note,key,reminded) VALUES($1,$2,$3::date,$4,$5,$6,$7,$8,$9)', [u.id, id, body.d, body.t, mins, link, note, crypto.randomBytes(24).toString('base64url'), left < 40 * 60000]);
+    await audit(u.id, 'coach.online', id);
+    await emitTx(id, 'coach.online', {});
+    const pushed = await notify(id, { k: 'online', title: await coachName(u.id), body: 'Онлайн-тренировка: ' + when(body.d, body.t), tag: 'online-' + body.d + body.t, url: './?push=online' });
+    return { ok: true, pushed };
+  });
+  route('DELETE', /^\/v1\/coach\/online\/(\d{1,9})$/, async ({ req, m }) => {
+    const u = await auth(req); needCoach(u);
+    const r = (await db.query('DELETE FROM online_sessions WHERE id=$1 AND coach_id=$2 RETURNING client_id, d::text AS d, t', [m[1], u.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    let pushed = 0;
+    if (await activeLink(u.id, r.client_id)) {
+      await emitTx(r.client_id, 'coach.online', {});
+      pushed = await notify(r.client_id, { k: 'online', title: await coachName(u.id), body: 'Онлайн-тренировка отменена: ' + when(r.d, r.t), tag: 'online-' + r.d + r.t, url: './?push=online' });
+    }
+    return { ok: true, pushed };
+  });
+  route('GET', /^\/v1\/online\/([A-Za-z0-9_-]{32})\.ics$/, async ({ req, m }) => {   // кнопка «В календарь» у одной онлайн-тренировки
+    if (!lim.hit('ics2:' + ip(req), 120, 3600e3)) throw new HttpError(429, 'rate_limited');
+    const r = (await db.query(ONLINE + 'WHERE o.key=$1', [m[1]])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    return { __ics: ics([calEvent(r, r.client_id)], clock().getTime()) };
+  });
   route('GET', /^\/v1\/ics$/, async ({ req, url }) => {
     if (!lim.hit('ics1:' + ip(req), 120, 3600e3)) throw new HttpError(429, 'rate_limited');
     const q = url.searchParams.get('e') || '';

@@ -246,3 +246,18 @@ CREATE TABLE IF NOT EXISTS user_devices (
   user_id    uuid NOT NULL REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- онлайн-тренировки: тренер назначает клиенту день, время (МСК) и ссылку на встречу
+CREATE TABLE IF NOT EXISTS online_sessions (
+  id         serial PRIMARY KEY,
+  coach_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  client_id  uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  d          date NOT NULL,
+  t          text NOT NULL,
+  mins       int NOT NULL,
+  link       text NOT NULL,
+  note       text NOT NULL DEFAULT '',
+  key        text UNIQUE NOT NULL,
+  reminded   boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);

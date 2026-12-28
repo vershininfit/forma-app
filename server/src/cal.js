@@ -39,9 +39,12 @@ export function ics(events, updatedAt) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Forma//Feed//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'X-WR-CALNAME:Forma', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   for (const e of events) {
-    L.push('BEGIN:VEVENT', 'UID:' + e.uid + '@appforma.pro', 'DTSTAMP:' + now, 'DTSTART:' + stamp(e.d, e.t), 'DTEND:' + stamp(e.d, e.t, e.mins),
+    // онлайн-тренировки (z): точное московское время, чтобы в другом поясе не сместилось
+    const at = (add) => (e.z ? stamp(e.d, e.t, add - 180) + 'Z' : stamp(e.d, e.t, add));
+    L.push('BEGIN:VEVENT', 'UID:' + e.uid + '@appforma.pro', 'DTSTAMP:' + now, 'DTSTART:' + at(0), 'DTEND:' + at(e.mins),
       'SUMMARY:' + esc(e.title), 'DESCRIPTION:' + esc(e.desc));
     if (e.rr) L.push('RRULE:' + e.rr);
+    if (e.url) L.push('URL:' + e.url);
     if (e.rem) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.title), 'TRIGGER:-PT30M', 'END:VALARM');
     L.push('END:VEVENT');
   }
