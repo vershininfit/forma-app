@@ -221,3 +221,28 @@ CREATE TABLE IF NOT EXISTS cal_feeds (
   events     jsonb NOT NULL DEFAULT '[]',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Ссылка тренера на личный кабинет клиента (кабинет = обычный пользователь, созданный заранее).
+CREATE TABLE IF NOT EXISTS invites (
+  id          bigserial PRIMARY KEY,
+  coach_id    uuid NOT NULL REFERENCES users(id),
+  local_key   text NOT NULL,                  -- id карточки клиента на телефоне тренера
+  user_id     uuid NOT NULL REFERENCES users(id),
+  code        text NOT NULL UNIQUE,
+  name        text NOT NULL DEFAULT '',
+  items       jsonb NOT NULL,                 -- программы и тренировки [{key,kind,name,data}]
+  opens       int  NOT NULL DEFAULT 0,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz NOT NULL,
+  opened_at   timestamptz,
+  revoked     boolean NOT NULL DEFAULT false,
+  UNIQUE (coach_id, local_key)
+);
+
+ALTER TABLE coach_items ADD COLUMN IF NOT EXISTS seen_at timestamptz;   -- программа появилась у клиента на экране
+-- Ещё одно устройство того же кабинета (открыл ссылку на другом телефоне или в значке на экране «Домой»).
+CREATE TABLE IF NOT EXISTS user_devices (
+  device_id  text PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);

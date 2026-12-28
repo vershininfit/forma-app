@@ -1,0 +1,222 @@
+/* Forma: личная ссылка клиенту, вход (Telegram, Яндекс, VK) и мягкая анкета после первой тренировки.
+   Работает в оболочке приложения (index.html): использует FS, NET, build, show, landClose, landOpen, cur. */
+var SHARE=(function(){
+ function HK(){return window.__forma&&window.__forma.hooks}
+ /* функции оболочки живут внутри index.html и доступны через window.__forma.sh */
+ function SH(){return (window.__forma&&window.__forma.sh)||{}}
+ function build(){SH().build()} function show(t){SH().show(t)} function warm(t){SH().warm(t)}
+ function landClose(f){SH().landClose(f)} function landOpen(){SH().landOpen()} function bcast(k){SH().bcast(k)}
+ var BOX=null,CUR_KIND="",pollT=0;
+ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+ function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return null}
+ function obj(x){return x&&typeof x==="object"&&!Array.isArray(x)?x:{}}
+ function arr(x){return Array.isArray(x)?x:[]}
+ function net(){return typeof NET!=="undefined"&&NET.on()}
+ function iso(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+ function appUrl(){return location.origin+location.pathname.replace(/index\.html$/,"")}
+ function codeFrom(t){t=String(t||"").trim();var m=t.match(/[?&]k=([A-Za-z0-9]{10})(?![A-Za-z0-9])/);if(m)return m[1].toUpperCase();return /^[A-HJ-NP-Z2-9]{10}$/i.test(t)?t.toUpperCase():""}
+ function plural(n,a){var m=n%10,h=n%100;return n+" "+(m===1&&h!==11?a[0]:m>=2&&m<=4&&(h<12||h>14)?a[1]:a[2])}
+
+ /* ---------- оформление ---------- */
+ var CSS="#shx{position:fixed;inset:0;z-index:2147483600;background:#fff;color:#2A2A33;font-family:Onest,system-ui,sans-serif;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}"+
+ "#shx.sheet{background:rgba(20,20,24,.42);display:flex;align-items:flex-end;justify-content:center}"+
+ "#shx .in{box-sizing:border-box;max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 28px) 22px calc(env(safe-area-inset-bottom,0px) + 26px);width:100%}"+
+ "#shx.sheet .in{background:#fff;border-radius:24px 24px 0 0;padding-top:22px;max-height:92%;overflow:auto}"+
+ "#shx h2{font-weight:300;font-size:27px;line-height:1.2;margin:6px 0 8px}#shx p{font-size:15px;line-height:1.45;color:#6B6B75;margin:0 0 14px}"+
+ "#shx .cap{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#F26B4E}"+
+ "#shx .card{border:1px solid #EDEDEF;border-radius:18px;padding:14px 16px;margin:0 0 10px}#shx .card b{display:block;font-weight:500;font-size:16px}#shx .card small{display:block;color:#8A8A93;font-size:13px;margin-top:3px}"+
+ "#shx .w{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #F3F3F5;font-size:14px}#shx .w:first-of-type{margin-top:8px}#shx .w span:last-child{color:#8A8A93;white-space:nowrap}"+
+ "#shx button,#shx a.btn{font-family:inherit;cursor:pointer}"+
+ "#shx .btn{display:block;box-sizing:border-box;width:100%;text-align:center;text-decoration:none;border:0;border-radius:16px;background:#2A2A33;color:#fff;font-size:16px;padding:16px;margin:10px 0 0}"+
+ "#shx .btn.go{background:#F26B4E}#shx .btn.sec{background:#F4F4F6;color:#2A2A33}#shx .btn[disabled]{opacity:.45}"+
+ "#shx .lnk{display:block;width:100%;background:none;border:0;color:#8A8A93;font-size:14px;padding:14px}"+
+ "#shx .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}#shx .chip{border:1px solid #E6E6EA;background:#fff;color:#2A2A33;border-radius:999px;padding:10px 15px;font-size:14px}#shx .chip.on{background:#2A2A33;border-color:#2A2A33;color:#fff}"+
+ "#shx input{box-sizing:border-box;width:100%;font-family:inherit;font-size:16px;color:#2A2A33;border:1px solid #E6E6EA;border-radius:14px;padding:13px 14px;background:#fff;margin:0 0 12px;-webkit-appearance:none;min-height:48px}"+
+ "#shx label{display:block;font-size:13px;color:#8A8A93;margin:0 0 6px}#shx .two{display:flex;gap:10px}#shx .two>div{flex:1;min-width:0}"+
+ "#shx .url{word-break:break-all;background:#F6F6F8;border-radius:14px;padding:13px 14px;font-size:14px;margin:0 0 4px;user-select:all;-webkit-user-select:all}"+
+ "#shx .qr{display:flex;justify-content:center;margin:10px 0}#shx .qr svg{width:min(72vw,300px);height:auto}"+
+ "#shx .fine{font-size:12px;color:#9A9AA3;margin:10px 2px 0;text-align:center}#shx .err{color:#D6452B;font-size:14px;min-height:0;margin:8px 0 0}";
+ function css(){if(document.getElementById("shxcss"))return;var s=document.createElement("style");s.id="shxcss";s.textContent=CSS;document.head.appendChild(s)}
+ function close(){clearTimeout(pollT);if(BOX){BOX.remove();BOX=null}CUR_KIND=""}
+ function open(kind,html,sheet){css();clearTimeout(pollT);if(!BOX){BOX=document.createElement("div");BOX.id="shx";document.body.appendChild(BOX)}
+  BOX.className=sheet?"sheet":"";CUR_KIND=kind;BOX.innerHTML='<div class="in">'+html+'</div>';BOX.scrollTop=0;
+  BOX.onclick=function(e){if(sheet&&e.target===BOX)close()};return BOX}
+ function $(s){return BOX&&BOX.querySelector(s)}
+ function on(s,fn){var e=$(s);if(e)e.onclick=fn}
+ function err(t){var e=$("#shErr");if(e)e.textContent=t||""}
+
+ /* ---------- тренер: ссылка и QR ---------- */
+ function invite(m){
+  if(!net()){open("inv",'<h2>Нет связи с сервером</h2><p>Ссылка клиенту работает только на сайте appforma.pro.</p><button class="btn sec" id="shX">Закрыть</button>',true);on("#shX",close);return}
+  var head='<div class="cap">'+esc(m.name||"Клиент")+'</div>';
+  open("inv",head+'<h2>Готовим ссылку…</h2><p>'+esc(arr(m.items).map(function(x){return x.name}).join(", "))+'</p>',true);
+  var items=arr(m.items).slice(0,10);
+  NET.raw("POST","/v1/coach/invites",{localKey:m.uid,name:m.name||"",items:items,by:String(obj(FS.get("profile")).name||"").trim()}).then(function(r){
+   noteSent(m.uid,items);syncInvites();
+   if(CUR_KIND!=="inv")return;
+   if(r.bound&&r.linked){open("inv",head+'<h2>Программа отправлена</h2><p>Клиент уже входит в Forma под своим аккаунтом, программа появилась у него. Ссылка не нужна.</p><button class="btn" id="shX">Готово</button>',true);on("#shX",close);return}
+   var url=appUrl()+"?k="+r.code,first=String(m.name||"").trim().split(/\s+/)[0],
+    text=(first?first+", ваша":"Ваша")+" программа тренировок в Forma. Откройте ссылку и нажмите «Открыть программу»:";
+   open("inv",head+'<h2>'+(r.linked?"Отправлено и ссылка готова":"Ссылка готова")+'</h2><p>'+(r.linked?"Программа уже у клиента. Ссылка пригодится, чтобы открыть кабинет на другом телефоне.":esc(items.map(function(x){return "«"+x.name+"»"}).join(", "))+" откроется у клиента без анкеты.")+'</p><div class="url" id="shUrl">'+esc(url)+'</div>'+
+    '<button class="btn go" id="shSend">Отправить ссылку</button><button class="btn sec" id="shCopy">Скопировать</button><button class="btn sec" id="shQr">Показать QR в зале</button><div class="fine">Ссылка личная: действует 7 дней, открыть можно 3 раза. Не публикуйте её.</div><button class="lnk" id="shX">Закрыть</button>',true);
+   on("#shX",close);
+   function copy(){var done=function(){var b=$("#shCopy");if(b)b.textContent="Скопировано"};
+    try{navigator.clipboard.writeText(text+"\n"+url).then(done,old)}catch(e){old()}
+    function old(){try{var t=document.createElement("textarea");t.value=text+"\n"+url;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();done()}catch(e){}}}
+   on("#shCopy",copy);
+   on("#shSend",function(){if(navigator.share)navigator.share({text:text+"\n"+url}).catch(function(){});else copy()});
+   on("#shQr",function(){qr(url,function(svg){open("inv",head+'<h2>Наведите камеру телефона</h2><p>Клиент открывает обычную камеру и нажимает на всплывшую ссылку.</p><div class="qr">'+(svg||'<div class="url">'+esc(url)+'</div>')+'</div><button class="btn" id="shX">Готово</button>',true);on("#shX",close)})});
+  },function(e){if(CUR_KIND!=="inv")return;
+   open("inv",head+'<h2>Не получилось</h2><p>'+(e&&e.status===403?"Ссылки может создавать только тренер. Войдите кодом тренера.":e&&e.status?"Сервер не принял программу. Проверьте, что в ней есть упражнения.":"Нет интернета. Попробуйте ещё раз, когда появится связь.")+'</p><button class="btn" id="shR">Повторить</button><button class="lnk" id="shX">Закрыть</button>',true);
+   on("#shR",function(){invite(m)});on("#shX",close)})}
+ function noteSent(id,items){var s=obj(FS.get("set"));s.sent=obj(s.sent);var a=arr(s.sent[id]);items.forEach(function(x){a.unshift({k:x.kind,n:x.name,d:iso(),t:Date.now(),y:x.key})});s.sent[id]=a.slice(0,30);FS.set("set",s);bc("set")}
+ function qr(url,cb){function draw(){try{var m=new ZXing.QRCodeWriter().encode(url,ZXing.BarcodeFormat.QR_CODE,0,0,new Map()),w=m.getWidth(),p="";
+    for(var y=0;y<w;y++)for(var x=0;x<w;x++)if(m.get(x,y))p+="M"+x+" "+y+"h1v1h-1z";
+    cb('<svg viewBox="0 0 '+w+" "+w+'" shape-rendering="crispEdges" role="img" aria-label="QR-код ссылки"><rect width="'+w+'" height="'+w+'" fill="#fff"/><path d="'+p+'" fill="#000"/></svg>')}catch(e){cb("")}}
+  if(window.ZXing){draw();return}var s=document.createElement("script");s.src="lib/zxing.min.js";s.onload=draw;s.onerror=function(){cb("")};document.head.appendChild(s)}
+
+ /* статусы ссылок у тренера; клиент открыл: его карточка на телефоне тренера переезжает на аккаунт клиента */
+ var syncing=false,again=false;
+ function bc(k){try{bcast(k)}catch(e){}}
+ function syncInvites(){
+  if(!net())return;var sy=obj(FS.get("sync"));if(sy.role!=="coach")return;
+  if(syncing){again=true;return}syncing=true;
+  NET.raw("GET","/v1/coach/invites").then(function(r){
+   var s=obj(FS.get("set")),inv={},pg=obj(FS.get("progs")),pgCh=false,moved=false;
+   s.lcl=obj(s.lcl);s.lclx=obj(s.lclx);s.sent=obj(s.sent);s.cxh=obj(s.cxh);
+   arr(r.invites).forEach(function(i){
+    var key=i.linked?i.userId:i.localKey;
+    inv[key]={o:i.openedAt,last:i.last,active:i.active,code:i.code,c:i.createdAt,bound:i.bound,local:i.localKey};
+    if(i.linked&&i.userId!==i.localKey){
+     if(s.lcl[i.localKey]){s.lclx[i.userId]=s.lcl[i.localKey];delete s.lcl[i.localKey];moved=true}
+     if(s.sent[i.localKey]){s.sent[i.userId]=s.sent[i.localKey].concat(arr(s.sent[i.userId])).slice(0,30);delete s.sent[i.localKey];moved=true}
+     if(s.cxh[i.localKey]){s.cxh[i.userId]=s.cxh[i.localKey].concat(arr(s.cxh[i.userId]));delete s.cxh[i.localKey];moved=true}
+     arr(pg.programs).forEach(function(p){if(p&&p.forClient===i.localKey){p.forClient=i.userId;pgCh=true}})}});
+   var ch=moved||JSON.stringify(inv)!==JSON.stringify(s.inv||{});s.inv=inv;
+   if(ch){FS.set("set",s);bc("set");bc("sync")}if(pgCh){FS.set("progs",pg);bc("progs")}
+   if(moved&&NET.refresh)NET.refresh();
+  }).catch(function(){}).then(function(){syncing=false;if(again){again=false;syncInvites()}})}
+
+ /* ---------- клиент: открыть ссылку ---------- */
+ var JK="";
+ function dropQuery(){try{history.replaceState(null,"",location.pathname)}catch(e){}}
+ function leave(){dropQuery();close();if(FS.get("ob")===1){try{show("home")}catch(e){}}else{try{landOpen()}catch(e){}}
+  try{NET.init(HK())}catch(e){}}
+ function join(code){
+  JK=code;try{landClose(true)}catch(e){}
+  open("join",'<div class="cap">Forma</div><h2>Открываем вашу программу…</h2>');
+  NET.raw("GET","/v1/join/"+code,null,true).then(preview,function(e){
+   var gone=e&&e.status===404;
+   open("join",'<div class="cap">Forma</div><h2>'+(gone?"Ссылка не работает":"Нет связи")+'</h2><p>'+(gone?"Попросите тренера прислать новую ссылку.":"Проверьте интернет и попробуйте ещё раз.")+'</p>'+(gone?"":'<button class="btn" id="shR">Повторить</button>')+'<button class="lnk" id="shX">Перейти в приложение</button>');
+   on("#shR",function(){join(code)});on("#shX",leave)})}
+ function preview(p){
+  var first=String(p.name||"").trim().split(/\s+/)[0],cards="",pain={};
+  arr(p.items).forEach(function(x){var ws=x.kind==="prog"?arr(x.data.workouts):[x.data];
+   cards+='<div class="card"><b>'+esc(x.name)+'</b><small>'+(x.kind==="prog"?plural(ws.length,["тренировка","тренировки","тренировок"]):"Тренировка")+'</small>'+
+    ws.slice(0,7).map(function(w){return '<div class="w"><span>'+esc(w.name||x.name)+'</span><span>'+plural(arr(w.ex).length,["упражнение","упражнения","упражнений"])+'</span></div>'}).join("")+'</div>'});
+  open("join",'<div class="cap">'+(p.coach&&p.coach!=="Тренер"?"От тренера: "+esc(p.coach):"От вашего тренера")+'</div><h2>'+(first?esc(first)+", ваша программа готова":"Ваша программа готова")+'</h2>'+cards+
+   '<p style="margin:16px 0 8px;color:#2A2A33">Что-то беспокоит? <span style="color:#9A9AA3">можно пропустить</span></p><div class="chips" id="shP">'+["Колени","Спина","Плечи","Ничего"].map(function(k){return '<button class="chip" data-p="'+k+'">'+k+'</button>'}).join("")+'</div>'+
+   '<button class="btn go" id="shGo">Открыть программу</button><div class="err" id="shErr" role="alert"></div>'+
+   '<div class="fine">Нажимая «Открыть программу», вы соглашаетесь на обработку ваших данных о тренировках и самочувствии и на доступ к ним тренера. Forma не заменяет врача.</div>');
+  $("#shP").onclick=function(e){var b=e.target.closest("[data-p]");if(!b)return;var k=b.dataset.p;
+   if(k==="Ничего"){pain={};}else{if(pain[k])delete pain[k];else pain[k]=1}
+   [].forEach.call(this.children,function(c){c.classList.toggle("on",k==="Ничего"?c===b:!!pain[c.dataset.p])})};
+  on("#shGo",function(){var b=$("#shGo");b.disabled=true;b.textContent="Открываем…";err("");accept(Object.keys(pain),function(msg){b.disabled=false;b.textContent="Открыть программу";err(msg)})})}
+ function hasData(){return FS.get("ob")===1&&(arr(FS.get("hist")).length>0||arr(obj(FS.get("progs")).programs).length>0||!!obj(FS.get("profile")).created)}
+ function accept(cau,fail){
+  NET.use(HK());var had=hasData();
+  NET.join(JK,had).then(function(j){
+   var own=had,P=obj(FS.get("profile"));
+   if(!P.name&&j.name)P.name=j.name;
+   if(!P.created)P.created=iso();
+   if(!P.coach||P.coach.mode!=="coach")P.coach={mode:j.linked?"has":obj(P.coach).mode||"self",code:j.linked?j.coach.code:obj(P.coach).code||"",name:j.linked?j.coach.name:obj(P.coach).name||""};
+   if(cau.length){var a=arr(P.cau).slice();cau.forEach(function(c){if(a.indexOf(c)<0)a.push(c)});P.cau=a;var cx=SH().keys&&SH().keys({cau:a});if(cx)P.cx=cx}
+   FS.set("profile",P);
+   var sy=obj(FS.get("sync"));sy.role="client";sy.status="ok";FS.set("sync",sy);
+   var first=null;arr(j.items).forEach(function(x){var id=NET.addProgram(x.kind,x.name,x.data,"k:"+x.key);if(!first)first=id});
+   if(first){var pl=obj(FS.get("plan"));pl.prog=first;pl.since=new Date().toISOString().slice(0,10);FS.set("plan",pl)}
+   FS.set("ob",1);
+   if(!own)ls("forma.join",JSON.stringify({t:Date.now(),asked:0}));
+   var done=function(){dropQuery();close();build();setTimeout(function(){show("home");try{warm("home")}catch(e){}NET.init(HK());NET.seen()},60)};
+   NET.pull().then(done,done);
+  }).catch(function(e){var c=e&&e.message;
+   if(c==="login_required"){signin("join");return}
+   try{console.warn("join",c)}catch(x){}
+   fail(c==="link_used"?"Эту ссылку уже открывали 3 раза. Попросите тренера прислать новую.":c==="link_expired"?"Срок ссылки вышел. Попросите тренера прислать новую.":c==="coach_cannot_join"?"Это телефон тренера: ссылку открывает клиент на своём телефоне.":c==="code_not_found"?"Ссылка больше не работает.":"Не получилось. Проверьте интернет и попробуйте ещё раз.")})}
+
+ /* ---------- вход: чтобы вернуться в свой кабинет с любого телефона ---------- */
+ function signin(from){
+  if(!net())return;var sheet=from==="profile"||from==="after";
+  var cancel=function(){if(from==="join"){join(JK)}else close()};
+  open("sign",'<div class="cap">Вход</div><h2>Загружаем…</h2>',sheet);
+  NET.api("methods").then(function(m){
+   if(CUR_KIND!=="sign")return;
+   var head='<div class="cap">Вход в Forma</div><h2>'+(from==="after"?"Сохраните свой кабинет":from==="join"?"Войдите в свой кабинет":m.phone?"Кабинет сохранён":"Вход с любого телефона")+'</h2>';
+   if(m.phone&&from!=="join"){open("sign",head+'<p>Вы вошли по номеру +'+esc(String(m.phone).replace(/\D/g,""))+'. На новом телефоне войдите тем же способом, и тренировки вернутся.</p><button class="btn" id="shX">Хорошо</button>',sheet);on("#shX",close);return}
+   if(!m.telegram&&!m.vk&&!m.yandex){open("sign",head+'<p>Вход через Telegram, Яндекс и VK пока не включён. Сделайте резервную копию в «Профиле».</p><button class="btn" id="shX">Закрыть</button>',sheet);on("#shX",cancel);return}
+   open("sign",head+'<p>'+(from==="landing"||from==="join"?"Тренировки и программа вернутся на этот телефон.":"История тренировок сохранится на сервере и вернётся на любом телефоне.")+' Нужен только номер телефона.</p>'+
+    (m.telegram?'<label for="shPh">Номер телефона</label><input id="shPh" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00"><button class="btn" id="shTg">Войти через Telegram</button>':"")+
+    (m.yandex?'<button class="btn sec" data-pr="yandex">Войти с Яндекс ID</button>':"")+(m.vk?'<button class="btn sec" data-pr="vk">Войти с VK ID</button>':"")+
+    '<div class="err" id="shErr" role="alert"></div><div class="fine">Продолжая, вы соглашаетесь на хранение номера и тренировок на сервере Forma.</div><button class="lnk" id="shX">'+(from==="after"?"Позже":"Назад")+'</button>',sheet);
+   on("#shX",cancel);
+   on("#shTg",function(){var d=$("#shPh").value.replace(/\D/g,"");if(d.length===11&&(d[0]==="7"||d[0]==="8"))d=d.slice(1);if(d.length!==10){err("Введите номер полностью");return}
+    var b=$("#shTg");b.disabled=true;err("");
+    NET.api("tg-start",{phone:"+7"+d}).then(function(r){if(CUR_KIND!=="sign")return;
+     open("sign",head+'<p>Откройте Telegram и нажмите «Войти в Forma», потом вернитесь сюда.</p><a class="btn" id="shOpen" target="_blank" rel="noopener" href="'+esc(r.url)+'">Открыть Telegram</a><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>',sheet);
+     on("#shX",cancel);poll(r.nonce,from,Date.now())},function(){b.disabled=false;err("Не получилось. Проверьте интернет и номер")})});
+   [].forEach.call(BOX.querySelectorAll("[data-pr]"),function(b){b.onclick=function(){b.disabled=true;
+    NET.api("oauth-start",{provider:b.dataset.pr}).then(function(r){ls("fnet.si",JSON.stringify({from:from,code:JK,t:Date.now()}));location.href=r.url},function(){b.disabled=false;err("Не получилось. Попробуйте ещё раз")})}});
+  },function(){open("sign",'<h2>Нет связи</h2><p>Для входа нужен интернет.</p><button class="btn" id="shX">Закрыть</button>',sheet);on("#shX",cancel)})}
+ function poll(nonce,from,t0){clearTimeout(pollT);pollT=setTimeout(function(){
+  if(CUR_KIND!=="sign")return;
+  NET.api("tg-check",{nonce:nonce}).then(function(r){if(CUR_KIND!=="sign")return;if(r.status==="ok")signed(r,from);else if(Date.now()-t0<600000)poll(nonce,from,t0)},
+   function(e){if(CUR_KIND!=="sign")return;if(e&&e.status===403){err("Номер в Telegram не совпал с введённым");return}if(e&&e.status===410){err("Время входа вышло. Начните заново");return}poll(nonce,from,t0)})},2000)}
+ function signed(j,from){
+  open("sign",'<div class="cap">Вход</div><h2>Возвращаем ваши тренировки…</h2>',from==="profile"||from==="after");
+  NET.use(HK());NET.afterLogin(j).then(finish,finish);
+  function finish(){
+   var P=obj(FS.get("profile"));
+   var go=function(){
+    if(from==="join"){join(JK);return}
+    if(FS.get("ob")!==1&&!obj(FS.get("profile")).created){close();try{landOpen()}catch(e){}return}   /* новый номер без истории: обычное начало */
+    var was=from;if(FS.get("ob")!==1)FS.set("ob",1);
+    try{landClose(true)}catch(e){}build();setTimeout(function(){show("home");NET.init(HK())},60);
+    open("sign",'<div class="cap">Готово</div><h2>Вы вошли</h2><p>Тренировки и программа теперь привязаны к вашему номеру.</p><button class="btn" id="shX">Продолжить</button>',was!=="landing");on("#shX",close)};
+   go()}}
+ /* возврат из Яндекс ID / VK ID, начатый из этого окна */
+ function oauthDone(promise){var si=null;try{si=JSON.parse(ls("fnet.si")||"null")}catch(e){}if(!si||Date.now()-si.t>30*60000)return false;ls("fnet.si",null);JK=si.code||"";
+  promise.then(function(j){signed(j,si.from)},function(){signin(si.from);setTimeout(function(){err("Не получилось войти. Попробуйте ещё раз")},900)});return true}
+
+ /* ---------- после первой тренировки: мягко предложить заполнить данные ---------- */
+ var GOAL=[["stroy","Подтянуть тело"],["force","Сила и выносливость"],["relief","Рельеф"],["start","Мягко начать"],["recover","Восстановиться"],["reg","Регулярность"]];
+ function profileForm(){
+  var P=obj(FS.get("profile")),F={sex:P.sex||"",goal:P.goal||"",lvl:+P.lvl||0,cau:arr(P.cau).slice()};
+  function chips(id,list,sel){return '<div class="chips" id="'+id+'">'+list.map(function(x){return '<button class="chip'+(sel(x[0])?" on":"")+'" data-v="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>'}
+  open("form",'<div class="cap">Меньше минуты</div><h2>О вас</h2><label>Пол</label>'+chips("fSex",[["f","Женский"],["m","Мужской"]],function(v){return F.sex===v})+
+   '<label for="fB">Дата рождения</label><input id="fB" type="date" max="'+iso()+'" value="'+esc(P.birth||"")+'"><div class="two"><div><label for="fH">Рост, см</label><input id="fH" inputmode="numeric" value="'+(P.h||"")+'"></div><div><label for="fW">Вес, кг</label><input id="fW" inputmode="decimal" value="'+(P.w||"")+'"></div></div>'+
+   '<label>Цель</label>'+chips("fG",GOAL,function(v){return F.goal===v})+'<label>Опыт тренировок</label>'+chips("fL",[["1","До 3 месяцев"],["2","3 мес – год"],["3","Больше года"]],function(v){return F.lvl===+v})+
+   '<label>Что учитывать</label>'+chips("fC",["Колени","Спина","Плечи","Шея","Сердце или давление"].map(function(c){return [c,c]}),function(v){return F.cau.indexOf(v)>=0})+
+   '<button class="btn go" id="fOk">Сохранить</button><button class="lnk" id="shX">Позже</button>',true);
+  [["#fSex","sex"],["#fG","goal"],["#fL","lvl"]].forEach(function(a){$(a[0]).onclick=function(e){var b=e.target.closest("[data-v]");if(!b)return;F[a[1]]=a[1]==="lvl"?+b.dataset.v:b.dataset.v;[].forEach.call(this.children,function(c){c.classList.toggle("on",c===b)})}});
+  $("#fC").onclick=function(e){var b=e.target.closest("[data-v]");if(!b)return;var i=F.cau.indexOf(b.dataset.v);if(i<0)F.cau.push(b.dataset.v);else F.cau.splice(i,1);b.classList.toggle("on",i<0)};
+  on("#shX",close);
+  on("#fOk",function(){var Q=obj(FS.get("profile")),h=Math.round(+$("#fH").value),w=Math.round(+String($("#fW").value).replace(",",".")*10)/10,b=$("#fB").value;
+   if(F.sex)Q.sex=F.sex;if(F.goal)Q.goal=F.goal;if(F.lvl)Q.lvl=F.lvl;if(b)Q.birth=b;if(h>=100&&h<=250)Q.h=h;Q.cau=F.cau;var cx=SH().keys&&SH().keys({cau:F.cau});if(cx)Q.cx=cx;
+   if(w>20&&w<400){Q.w=w;var wt=arr(FS.get("wt")).filter(function(x){return x&&x.d!==iso()});wt.push({d:iso(),v:w});wt.sort(function(a,c){return a.d<c.d?-1:1});FS.set("wt",wt);bc("wt");NET.onStore("wt")}
+   FS.set("profile",Q);bc("profile");NET.onStore("profile");joinFlag({done:1});
+   open("form",'<div class="cap">Спасибо</div><h2>Данные сохранены</h2><p>Нагрузка и рекорды будут считаться точнее, тренер увидит ваш профиль.</p><button class="btn" id="shS">Сохранить кабинет</button><button class="lnk" id="shX">Позже</button>',true);
+   on("#shS",function(){signin("after")});on("#shX",close)})}
+ function joinFlag(o){var f=null;try{f=JSON.parse(ls("forma.join")||"null")}catch(e){}if(!f)return null;if(o){for(var k in o)f[k]=o[k];ls("forma.join",JSON.stringify(f))}return f}
+ function maybeAsk(){
+  if(BOX||document.getElementById("mdOv")||document.querySelector("#fsOv.on"))return;var f=joinFlag();   /* не поверх медали и итогов */if(!f||f.done||f.asked>=2)return;
+  if(!SH().cur||SH().cur()!=="home"||FS.get("live"))return;
+  var P=obj(FS.get("profile"));if(P.h&&P.w){joinFlag({done:1});return}
+  var n=arr(FS.get("hist")).filter(function(h){return h&&h.pct!==0}).length;if(n<1||n<=(f.seenN||0))return;
+  joinFlag({asked:(f.asked||0)+1,seenN:n});
+  open("form",'<div class="cap">Первая тренировка позади</div><h2>Заполните данные о себе</h2><p>Для более точной нагрузки, техники и заботы о здоровье. Это займёт не больше минуты.</p><button class="btn go" id="shY">Заполнить</button><button class="lnk" id="shX">Позже</button>',true);
+  on("#shY",profileForm);on("#shX",close)}
+ setInterval(function(){try{maybeAsk()}catch(e){}},2500);
+
+ return {invite:invite,join:join,signin:signin,oauthDone:oauthDone,syncInvites:syncInvites,profileForm:profileForm,codeFrom:codeFrom,
+  pending:function(){try{var k=new URLSearchParams(location.search).get("k");return k?codeFrom("?k="+k):""}catch(e){return ""}}};
+})();

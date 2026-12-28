@@ -466,5 +466,64 @@ srv2.close(); app2.close();
   assert.equal((await api('DELETE', '/v1/cal', C.token)).s, 200); assert.equal((await fetch(base + path)).status, 404); ok('календарь: после отключения ссылка не работает');
   q = await api('POST', '/v1/cal', C.token, {}); assert.notEqual(q.b.path, path); await api('DELETE', '/v1/account', C.token); assert.equal((await fetch(base + q.b.path)).status, 404); ok('календарь: удаление аккаунта убивает ссылку');
 }
+// 15. личная ссылка клиенту
+{
+  const app3 = createApp({ db, secret: 'z'.repeat(40), sms: { send: async (p, t) => { lastSms = { p, t }; } }, phoneAuth: true });
+  const s3 = http.createServer(app3.handler); await new Promise((r) => s3.listen(0, r)); const b3 = 'http://127.0.0.1:' + s3.address().port;
+  const call = async (m, p, tok, body) => { const r = await fetch(b3 + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { s: r.status, b: await r.json().catch(() => ({})) }; };
+  const device = async (n) => (await call('POST', '/v1/auth/device', null, { deviceId: ('lnk' + n).padEnd(20, 'x') })).b;
+  const T = await device('coach'); const cid = crypto.randomUUID();
+  await db.query("UPDATE users SET role='coach' WHERE id=$1", [T.userId]); await db.query("INSERT INTO coaches(user_id, display_name, invite_code) VALUES($1,'Валерий','LNKCOACH')", [T.userId]);
+  const prog = { key: 'prog:p1', kind: 'prog', name: 'Сила', data: { name: 'Сила', workouts: [{ name: 'День 1', ex: [] }] } };
+  let r = await call('POST', '/v1/coach/invites', T.token, { localKey: 'loc1', name: 'Анна', items: [prog] });
+  assert.equal(r.s, 200); assert.match(r.b.code, /^[A-Z2-9]{10}$/); const code = r.b.code, cab = r.b.userId;
+  assert.equal((await call('POST', '/v1/coach/invites', T.token, { localKey: 'loc1', name: 'Анна', items: [prog] })).b.code, code); ok('ссылка клиенту: повторная отправка даёт ту же ссылку и тот же кабинет');
+  r = await call('GET', '/v1/join/' + code); assert.equal(r.b.state, 'open'); assert.equal(r.b.coach, 'Валерий'); assert.equal(r.b.items[0].name, 'Сила');
+  assert.equal((await call('GET', '/v1/coach/invites', T.token)).b.invites[0].openedAt, null); ok('предпросмотр не тратит открытия и не считается «открыл»');
+  const P1 = await device('p1');
+  assert.equal((await call('POST', '/v1/join', P1.token, { code })).s, 400);
+  assert.equal((await call('POST', '/v1/join', T.token, { code, consent: 'v1' })).b.error, 'coach_cannot_join');
+  r = await call('POST', '/v1/join', P1.token, { code, consent: 'v1', deviceId: 'lnkp1'.padEnd(20, 'x') });
+  assert.equal(r.s, 200); assert.equal(r.b.userId, cab); assert.equal(r.b.mode, 'cabinet'); assert.equal(r.b.linked, true); const K = r.b.token; ok('без согласия и тренеру нельзя; клиент попадает в свой кабинет');
+  assert.equal((await device('p1')).userId, cab); ok('устройство запомнено: после истечения токена тот же кабинет');
+  let inv = (await call('GET', '/v1/coach/invites', T.token)).b.invites[0]; assert.ok(inv.openedAt); assert.equal(inv.linked, true); assert.equal(inv.last, null); ok('тренер видит «открыл»');
+  r = await call('GET', '/v1/coach/clients', T.token); assert.equal(r.b.clients.length, 1); assert.equal(r.b.clients[0].sent.title, 'Сила'); assert.equal(r.b.clients[0].sent.seenAt, null);
+  await call('POST', '/v1/me/seen', K, {}); assert.ok((await call('GET', '/v1/coach/clients', T.token)).b.clients[0].sent.seenAt); ok('отметка «увидел» у отправленной программы');
+  await call('POST', '/v1/sync', K, { sessions: [{ id: 's1', d: new Date().toISOString().slice(0, 10), wn: 'День 1', pct: 100, ex: [] }], weights: [{ d: '2026-01-10', v: 71 }] });
+  assert.ok((await call('GET', '/v1/coach/invites', T.token)).b.invites[0].last); ok('тренер видит, что клиент тренировался');
+  await call('POST', '/v1/coach/invites', T.token, { localKey: 'loc1', name: 'Анна', items: [{ ...prog, key: 'prog:p2', name: 'Ноги' }] });
+  r = await call('GET', '/v1/events?since=0', K); assert.equal(r.b.events.filter((e) => e.type === 'coach.program').length, 2); ok('подключённому клиенту новая программа приходит сразу, без повторов старой');
+  const P2 = await device('p2'); r = await call('POST', '/v1/join', P2.token, { code, consent: 'v1' }); assert.equal(r.b.userId, cab);
+  r = await call('GET', '/v1/me/data', r.b.token); assert.equal(r.b.sessions.length, 1); assert.equal(r.b.weights[0].v, 71); ok('второе открытие (другой телефон): тот же кабинет с историей');
+  assert.equal((await call('POST', '/v1/join', (await device('p3')).token, { code, consent: 'v1' })).s, 200);
+  assert.equal((await call('POST', '/v1/join', (await device('p4')).token, { code, consent: 'v1' })).b.error, 'link_used'); ok('не больше 3 открытий');
+  assert.equal((await call('GET', '/v1/coach/clients', T.token)).b.clients.length, 1); ok('повторные открытия не задваивают клиента');
+  // вход по номеру закрывает ссылку и возвращает всё на новом устройстве
+  const login = async (tok, phone) => {   // свежий экземпляр: защита от частых СМС не мешает повторному входу в тесте
+    await db.query('DELETE FROM otps');
+    const ap = createApp({ db, secret: 'z'.repeat(40), sms: { send: async (p, t) => { lastSms = { p, t }; } }, phoneAuth: true }); const sv = http.createServer(ap.handler); await new Promise((r) => sv.listen(0, r));
+    const post = async (p, tk, body) => (await fetch('http://127.0.0.1:' + sv.address().port + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(tk ? { authorization: 'Bearer ' + tk } : {}) }, body: JSON.stringify(body) })).json();
+    await post('/v1/auth/phone/start', null, { phone }); const out = await post('/v1/auth/phone/verify', tok, { phone, code: String(lastSms.t).match(/\d{4,6}/)[0] }); sv.close(); ap.close(); return out;
+  };
+  let L = await login(K, '+79161112233'); assert.equal(L.userId, cab);
+  r = await call('POST', '/v1/coach/invites', T.token, { localKey: 'loc1', name: 'Анна', items: [prog] }); assert.equal(r.b.bound, true);
+  assert.equal((await call('POST', '/v1/join', (await device('p5')).token, { code: r.b.code, consent: 'v1' })).b.error, 'login_required'); ok('после входа кабинет по ссылке не открыть чужому');
+  L = await login((await device('p6')).token, '+79161112233'); assert.equal(L.userId, cab); assert.equal((await call('GET', '/v1/me/data', L.token)).b.sessions.length, 1); ok('вход на новом телефоне возвращает кабинет и историю');
+  // у человека уже был аккаунт с этим номером: кабинет из ссылки вливается в него
+  const OLD = await login((await device('old')).token, '+79162223344');
+  r = await call('POST', '/v1/coach/invites', T.token, { localKey: 'loc2', name: 'Борис', items: [prog] });
+  const j = (await call('POST', '/v1/join', (await device('new')).token, { code: r.b.code, consent: 'v1' })).b;
+  await call('POST', '/v1/sync', j.token, { sessions: [{ id: 'sB', d: '2026-02-02', ex: [] }] });
+  const m = await login(j.token, '+79162223344'); assert.equal(m.userId, OLD.userId);
+  assert.equal((await call('GET', '/v1/me/data', m.token)).b.sessions.length, 1);
+  assert.equal((await call('GET', '/v1/me', m.token)).b.coach.name, 'Валерий'); ok('прежний аккаунт получает тренировки, программу и связь с тренером');
+  // человек со своими данными не теряет их: программа приходит в его аккаунт
+  const own = await device('own'); r = await call('POST', '/v1/coach/invites', T.token, { localKey: 'loc3', name: 'Вера', items: [prog] });
+  const a = (await call('POST', '/v1/join', own.token, { code: r.b.code, consent: 'v1', hasData: true })).b; assert.equal(a.mode, 'attach'); assert.equal(a.userId, own.userId); ok('устройство с данными: остаётся свой аккаунт, программа добавлена');
+  // удаление клиента тренером гасит ссылку
+  await call('DELETE', '/v1/coach/clients/' + own.userId, T.token); assert.equal((await call('GET', '/v1/join/' + r.b.code)).s, 404); ok('удалённый клиент: ссылка не работает');
+  s3.close(); app3.close();
+}
+
 console.log('\nГотово: ' + n + ' проверок');
 wsh.close(); app.close(); server.close(); await db.close(); process.exit(0);
