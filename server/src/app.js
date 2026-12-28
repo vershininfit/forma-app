@@ -1,5 +1,5 @@
 import { makeScheduler, validTz, loadPrefs, quietNow, userTz, isTime, PREF_KEYS, PREF_TIMES } from './sched.js';
-import { cleanEvents, ics } from './cal.js';
+import { cleanEvents, ics, oneEvent } from './cal.js';
 import { declarative } from './push.js';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -799,6 +799,13 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     return { sessions, weights, docs, cursor };
   });
 
+  route('GET', /^\/v1\/ics$/, async ({ req, url }) => {
+    if (!lim.hit('ics1:' + ip(req), 120, 3600e3)) throw new HttpError(429, 'rate_limited');
+    const q = url.searchParams.get('e') || '';
+    const e = q.length <= 6000 ? oneEvent(q) : null;
+    if (!e) throw bad('bad_event');
+    return { __ics: ics([e], Date.now()) };
+  });
   route('GET', /^\/health$/, async () => { await db.query('SELECT 1'); return { ok: true }; });
 
   // ---------- HTTP ----------

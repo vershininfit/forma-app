@@ -13,6 +13,7 @@ export function cleanEvents(list) {
       title: s(e.title, 120) || 'Тренировка',
       desc: s(e.desc, 1200),
       rem: e.rem === true,
+      rr: /^FREQ=(WEEKLY|MONTHLY)(;INTERVAL=[2-4])?(;UNTIL=\d{8}T235959)?$/.test(e.rr) ? e.rr : '',
     };
   }).filter(Boolean);
 }
@@ -40,9 +41,18 @@ export function ics(events, updatedAt) {
   for (const e of events) {
     L.push('BEGIN:VEVENT', 'UID:' + e.uid + '@appforma.pro', 'DTSTAMP:' + now, 'DTSTART:' + stamp(e.d, e.t), 'DTEND:' + stamp(e.d, e.t, e.mins),
       'SUMMARY:' + esc(e.title), 'DESCRIPTION:' + esc(e.desc));
+    if (e.rr) L.push('RRULE:' + e.rr);
     if (e.rem) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.title), 'TRIGGER:-PT30M', 'END:VALARM');
     L.push('END:VEVENT');
   }
   L.push('END:VCALENDAR');
   return L.map(fold).join('\r\n') + '\r\n';
+}
+
+// одна тренировка по кнопке «В календарь»: всё приходит в самой ссылке, на сервере ничего не хранится
+export function oneEvent(code) {
+  let e; try { e = JSON.parse(Buffer.from(String(code), 'base64url').toString('utf8')); } catch { return null; }
+  // ссылки в тексте не пропускаем: чтобы чужой не подсунул адрес в календарь от имени Forma
+  const noUrl = (x) => (typeof x === 'string' ? x.replace(/[a-z][a-z0-9+.-]*:\/\/\S+|www\.\S+/gi, '') : x);
+  return cleanEvents([e && { ...e, title: noUrl(e.title), desc: noUrl(e.desc) }])[0] || null;
 }

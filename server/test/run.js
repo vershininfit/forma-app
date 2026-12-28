@@ -464,6 +464,9 @@ srv2.close(); app2.close();
   q = await api('POST', '/v1/cal', C.token, {}); assert.equal(q.b.path, path); assert.ok((await (await fetch(base + path)).text()).includes('BEGIN:VEVENT')); ok('календарь: ссылка постоянная, пустой запрос не стирает тренировки');
   await api('POST', '/v1/cal', C.token, { events: [] }); assert.ok(!(await (await fetch(base + path)).text()).includes('BEGIN:VEVENT')); ok('календарь: отменённые тренировки исчезают');
   assert.equal((await api('DELETE', '/v1/cal', C.token)).s, 200); assert.equal((await fetch(base + path)).status, 404); ok('календарь: после отключения ссылка не работает');
+  const one = Buffer.from(JSON.stringify({ uid: 'x1', d: '2027-01-05', t: '19:00', mins: 45, title: 'Ноги https://evil.example/a', desc: 'www.evil.example кор', rr: 'FREQ=WEEKLY;INTERVAL=2' })).toString('base64url');
+  const o = await fetch(base + '/v1/ics?e=' + one); assert.equal(o.status, 200); assert.match(o.headers.get('content-type'), /text\/calendar/); const ot = await o.text();
+  assert.ok(ot.includes('RRULE:FREQ=WEEKLY;INTERVAL=2')); assert.ok(!ot.includes('evil')); assert.equal((await fetch(base + '/v1/ics?e=junk')).status, 400); ok('кнопка «В календарь»: одна тренировка по ссылке, повтор, без чужих адресов');
   q = await api('POST', '/v1/cal', C.token, {}); assert.notEqual(q.b.path, path); await api('DELETE', '/v1/account', C.token); assert.equal((await fetch(base + q.b.path)).status, 404); ok('календарь: удаление аккаунта убивает ссылку');
 }
 // 15. личная ссылка клиенту
