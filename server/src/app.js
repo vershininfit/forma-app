@@ -1,4 +1,5 @@
 import { makeScheduler, validTz, loadPrefs, quietNow, userTz, isTime, PREF_KEYS, PREF_TIMES } from './sched.js';
+import { cleanEvents, ics } from './cal.js';
 import { declarative } from './push.js';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -470,6 +471,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM docs WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM weights WHERE user_id=$1', [u.id]);
+    await db.query('DELETE FROM cal_feeds WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM coach_items WHERE client_id=$1 OR coach_id=$1', [u.id]);
     await db.query("UPDATE links SET status=CASE WHEN client_id=$1 THEN 'revoked_by_client' ELSE 'removed_by_coach' END, ended_at=now() WHERE (client_id=$1 OR coach_id=$1) AND status='active'", [u.id]);
     await db.query('DELETE FROM coaches WHERE user_id=$1', [u.id]);
@@ -612,6 +614,25 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     return { ok: true, again: !!out.again, title: out.c.title, program: out.c.program, ver: out.c.ver, linked: !!out.linked, linkNote: out.linkNote || null };
   });
 
+  // ---------- подписка на календарь ----------
+  route('POST', /^\/v1\/cal$/, async ({ req, body }) => {
+    const u = await auth(req);
+    if (!lim.hit('cal:' + u.id, 120, 600e3)) throw new HttpError(429, 'rate_limited');
+    const events = Array.isArray(body.events) ? JSON.stringify(cleanEvents(body.events)) : null;
+    const r = await db.query("INSERT INTO cal_feeds(user_id, token, events) VALUES($1,$2,COALESCE($3::jsonb,'[]'::jsonb)) ON CONFLICT (user_id) DO UPDATE SET events=COALESCE($3::jsonb, cal_feeds.events), updated_at=now() RETURNING token", [u.id, crypto.randomBytes(24).toString('base64url'), events]);
+    return { path: '/v1/cal/' + r.rows[0].token + '.ics' };
+  });
+  route('DELETE', /^\/v1\/cal$/, async ({ req }) => {
+    const u = await auth(req);
+    await db.query('DELETE FROM cal_feeds WHERE user_id=$1', [u.id]);
+    return { ok: true };
+  });
+  route('GET', /^\/v1\/cal\/([A-Za-z0-9_-]{32})\.ics$/, async ({ req, m }) => {   // читает приложение «Календарь», без входа: доступ по секретной ссылке
+    if (!lim.hit('ics:' + ip(req), 600, 3600e3)) throw new HttpError(429, 'rate_limited');
+    const f = (await db.query('SELECT events, updated_at FROM cal_feeds WHERE token=$1', [m[1]])).rows[0];
+    if (!f) throw new HttpError(404, 'not_found');
+    return { __ics: ics(f.events, f.updated_at) };
+  });
   route('GET', /^\/health$/, async () => { await db.query('SELECT 1'); return { ok: true }; });
 
   // ---------- HTTP ----------
@@ -633,7 +654,9 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
         if (r.method !== req.method) continue;
         const m = url.pathname.match(r.re); if (!m) continue;
         const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req);
-        return send(200, await r.fn({ req, url, m, body }));
+        const out = await r.fn({ req, url, m, body });
+        if (out && typeof out.__ics === 'string') { res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, no-cache', ...cors }); return res.end(out.__ics); }
+        return send(200, out);
       }
       send(404, { error: 'not_found' });
     } catch (e) {

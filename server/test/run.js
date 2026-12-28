@@ -451,5 +451,20 @@ const app2 = createApp({ db, secret: 'y'.repeat(40) }); const srv2 = http.create
 const r2 = await fetch('http://127.0.0.1:' + srv2.address().port + '/v1/auth/phone/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '+79161234567' }) });
 assert.equal(r2.status, 404); assert.equal((await r2.json()).error, 'phone_login_disabled'); ok('без флага вход по телефону недоступен, гостевой вход работает');
 srv2.close(); app2.close();
+
+// подписка на календарь
+{
+  const C = await dev(77);
+  assert.equal((await api('POST', '/v1/cal', null, { events: [] })).s, 401); ok('календарь: без входа ссылку не получить');
+  let q = await api('POST', '/v1/cal', C.token, { events: [{ uid: 'p-base-2027-01-05', d: '2027-01-05', t: '23:30', mins: 60, title: 'Тренировка: Ноги, спина; кор', desc: '1. Присед\n2. Тяга на TRX с длинным названием, чтобы строка точно переносилась по правилам', rem: true }, { uid: 'bad', d: 'не дата' }] });
+  assert.equal(q.s, 200); const path = q.b.path; assert.match(path, /^\/v1\/cal\/[\w-]{32}\.ics$/);
+  let f = await fetch(base + path); assert.equal(f.status, 200); assert.match(f.headers.get('content-type'), /text\/calendar/); let t = await f.text();
+  assert.equal(t.split('BEGIN:VEVENT').length, 2); assert.ok(t.includes('DTSTART:20270105T233000')); assert.ok(t.includes('DTEND:20270106T003000'));
+  assert.ok(t.includes('Ноги\\, спина\\; кор')); assert.ok(t.includes('TRIGGER:-PT30M')); for (const l of t.split('\r\n')) assert.ok(Buffer.byteLength(l) <= 75, l); ok('календарь: лента .ics, переход через полночь, экранирование, перенос строк');
+  q = await api('POST', '/v1/cal', C.token, {}); assert.equal(q.b.path, path); assert.ok((await (await fetch(base + path)).text()).includes('BEGIN:VEVENT')); ok('календарь: ссылка постоянная, пустой запрос не стирает тренировки');
+  await api('POST', '/v1/cal', C.token, { events: [] }); assert.ok(!(await (await fetch(base + path)).text()).includes('BEGIN:VEVENT')); ok('календарь: отменённые тренировки исчезают');
+  assert.equal((await api('DELETE', '/v1/cal', C.token)).s, 200); assert.equal((await fetch(base + path)).status, 404); ok('календарь: после отключения ссылка не работает');
+  q = await api('POST', '/v1/cal', C.token, {}); assert.notEqual(q.b.path, path); await api('DELETE', '/v1/account', C.token); assert.equal((await fetch(base + q.b.path)).status, 404); ok('календарь: удаление аккаунта убивает ссылку');
+}
 console.log('\nГотово: ' + n + ' проверок');
 wsh.close(); app.close(); server.close(); await db.close(); process.exit(0);

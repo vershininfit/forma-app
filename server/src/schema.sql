@@ -213,3 +213,11 @@ CREATE TABLE IF NOT EXISTS push_queue (
   payload    jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- подписка на календарь: секретная ссылка и список тренировок, который присылает приложение
+CREATE TABLE IF NOT EXISTS cal_feeds (
+  user_id    uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  token      text NOT NULL UNIQUE,
+  events     jsonb NOT NULL DEFAULT '[]',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
