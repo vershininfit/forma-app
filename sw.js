@@ -1,5 +1,5 @@
 // Forma service worker: HTML всегда с сети (правки приходят сразу), оффлайн — из кэша.
-const V="20261228-1600";
+const V="20261228-1700";
 const C = "forma-" + V;
 const NAV_MS = 3500;   // сколько ждём сервер при открытии, дальше показываем копию из кэша
 const PRE = ["./", "./index.html", "./share.js", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon-180.png", "./fonts/fonts.css", "./lib/zxing.min.js", "./data/base_products.json", "./data/ru_products.json", "./fonts/onest-cyrillic-wght-normal.woff2", "./fonts/onest-latin-wght-normal.woff2", "./landing.html", "./img/landing/f_body.webp", "./img/landing/f_mask.webp", "./img/landing/m_body.webp", "./img/landing/m_mask.webp"];
