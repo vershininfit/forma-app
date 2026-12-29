@@ -11,7 +11,7 @@ const sheet=f=>f.evaluate(()=>{const s=document.querySelector('.sheet.on');retur
 const row=await f.evaluate(()=>[...document.querySelectorAll('#scroll .p-ah')].filter(e=>e.offsetHeight).map(e=>e.querySelector('h4').textContent.trim()));console.log(row);
 for(const [sel,id] of [['#meH','shMe'],['.p-t[data-calc=bmi]','shBmi'],['#setH','shSet'],['#coachH','shCoach']]){await tap(f,sel);ok(await sheet(f)===id,sel+' → '+id);await p.screenshot({path:`${tag}-${id}.png`});await tap(f,'.sheet.on .psh-x');ok(!(await sheet(f)),'«Готово» закрывает '+id)}
 /* правка роста в портрете */
-await tap(f,'#meH');await f.locator('#mH').fill('170');await f.locator('#mH').blur();await p.waitForTimeout(500);ok(await f.evaluate(()=>FS.get('profile').h===170&&/170 см/.test(document.querySelector('#cSum').innerText)),'рост сохраняется и виден в анкете');
+await tap(f,'#meH');await f.locator('#mH').locator('xpath=..').locator('button[data-d="1"]').click();await f.locator('#mH').locator('xpath=..').locator('button[data-d="1"]').click();await p.waitForTimeout(500);ok(await f.evaluate(()=>FS.get('profile').h===170&&/170 см/.test(document.querySelector('#cSum').innerText)),'рост сохраняется и виден в анкете');
 await f.locator('#mName').fill('Анна');await p.waitForTimeout(400);ok(await f.evaluate(()=>document.querySelector('#mName').value==='Анна'),'ввод имени не сбивается');await f.locator('#mName').blur();
 await tap(f,'#mRx');ok(await sheet(f)==='shRx','ограничения открываются');await tap(f,'#rxOk');ok(await sheet(f)==='shMe','после ограничений назад в портрет');await tap(f,'.sheet.on .psh-x');
 /* настройки */
