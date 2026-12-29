@@ -178,6 +178,8 @@ CREATE TABLE IF NOT EXISTS tg_logins (
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- номер в приложении можно не вводить
+ALTER TABLE tg_logins ALTER COLUMN phone DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS tg_logins_chat ON tg_logins(chat_id, from_id);
 
 -- состояние OAuth (VK ID, Яндекс ID): одноразовое, хранит PKCE-проверочную строку

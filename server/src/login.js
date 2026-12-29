@@ -39,8 +39,10 @@ export function installLogin({ db, route, auth, bad, HttpError, lim, ip, normPho
   // ---------- Telegram ----------
   route('POST', /^\/v1\/auth\/tg\/start$/, async ({ req, body }) => {
     if (!tg) throw new HttpError(404, 'tg_disabled');
-    const phone = normPhone(body.phone); if (!phone) throw bad('bad_phone');
-    if (!lim.hit('tg:ip:' + ip(req), 20, 3600e3) || !lim.hit('tg:ph:' + phone, 6, 3600e3)) throw new HttpError(429, 'rate_limited', { retryAfterSec: 3600 });
+    // номер можно не вводить: тогда аккаунт определяется контактом, которым человек поделился в боте
+    const typed = body.phone !== undefined && body.phone !== null && body.phone !== '';
+    const phone = typed ? normPhone(body.phone) : null; if (typed && !phone) throw bad('bad_phone');
+    if (!lim.hit('tg:ip:' + ip(req), 60, 3600e3) || (phone && !lim.hit('tg:ph:' + phone, 6, 3600e3))) throw new HttpError(429, 'rate_limited', { retryAfterSec: 3600 });
     const nonce = rnd(16);
     await db.query("INSERT INTO tg_logins(nonce, phone, expires_at) VALUES($1,$2, now() + interval '10 minutes')", [nonce, phone]);
     return { nonce, url: 'https://t.me/' + tg.botName + '?start=' + nonce, ttlSec: 600 };
@@ -61,19 +63,19 @@ export function installLogin({ db, route, auth, bad, HttpError, lim, ip, normPho
     const start = typeof msg.text === 'string' && msg.text.match(/^\/start(?:\s+([A-Za-z0-9_-]{16,64}))?$/);
     if (start) {
       const nonce = start[1];
-      if (!nonce) { await tgSend(chat, 'Это бот входа в Forma. Откройте приложение и нажмите «Далее» после ввода номера.'); return { ok: true }; }
+      if (!nonce) { await tgSend(chat, 'Это бот входа в Forma. Откройте приложение и нажмите «Войти через Telegram».'); return { ok: true }; }
       const r = await db.query("UPDATE tg_logins SET chat_id=$2, from_id=$3 WHERE nonce=$1 AND status='wait' AND expires_at>now() RETURNING nonce", [nonce, chat, from]);
-      if (!r.rows.length) { await tgSend(chat, 'Ссылка устарела. Вернитесь в Forma и нажмите «Далее» ещё раз.'); return { ok: true }; }
-      await tgSend(chat, 'Привет! Это вход в Forma.\nНажмите кнопку ниже, и ваша анкета и тренировки будут с вами на любом телефоне.', { keyboard: [[{ text: 'Войти в Forma', request_contact: true }]], resize_keyboard: false, one_time_keyboard: true, input_field_placeholder: 'Нажмите «Войти в Forma»' });
+      if (!r.rows.length) { await tgSend(chat, 'Ссылка устарела. Вернитесь в Forma и начните вход ещё раз.'); return { ok: true }; }
+      await tgSend(chat, 'Привет! Это вход в Forma.\nНажмите кнопку ниже, и ваша анкета и тренировки будут с вами на любом телефоне.\nНажимайте, только если сами начали вход в Forma.', { keyboard: [[{ text: 'Войти в Forma', request_contact: true }]], resize_keyboard: false, one_time_keyboard: true, input_field_placeholder: 'Нажмите «Войти в Forma»' });
       return { ok: true };
     }
     if (msg.contact) {
       // номер принимается только свой: contact.user_id совпадает с автором сообщения
       if (String(msg.contact.user_id || '') !== from) { await tgSend(chat, 'Нажмите кнопку «Войти в Forma» ниже: так мы узнаем ваш номер.'); return { ok: true }; }
       const row = (await db.query("SELECT nonce, phone FROM tg_logins WHERE chat_id=$1 AND from_id=$2 AND status='wait' AND expires_at>now() ORDER BY created_at DESC LIMIT 1", [chat, from])).rows[0];
-      if (!row) { await tgSend(chat, 'Нет ожидающего входа. Вернитесь в Forma и нажмите «Далее».', { remove_keyboard: true }); return { ok: true }; }
+      if (!row) { await tgSend(chat, 'Нет ожидающего входа. Вернитесь в Forma и начните вход ещё раз.', { remove_keyboard: true }); return { ok: true }; }
       const shared = normPhone(msg.contact.phone_number);
-      if (shared && shared === row.phone) {
+      if (shared && (!row.phone || shared === row.phone)) {
         await db.query("UPDATE tg_logins SET status='ok', tg_phone=$2 WHERE nonce=$1 AND status='wait'", [row.nonce, shared]);
         await tgSend(chat, 'Вы вошли. Возвращайтесь в Forma.', { remove_keyboard: true });
       } else {

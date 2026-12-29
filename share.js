@@ -28,7 +28,7 @@ var SHARE=(function(){
  "#shx .w{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #F3F3F5;font-size:14px}#shx .w:first-of-type{margin-top:8px}#shx .w span:last-child{color:#8A8A93;white-space:nowrap}"+
  "#shx button,#shx a.btn{font-family:inherit;cursor:pointer}"+
  "#shx .btn{display:block;box-sizing:border-box;width:100%;text-align:center;text-decoration:none;border:0;border-radius:16px;background:#2A2A33;color:#fff;font-size:16px;padding:16px;margin:10px 0 0}"+
- "#shx .btn.go{background:#F26B4E}#shx .btn.sec{background:#F4F4F6;color:#2A2A33}#shx .btn[disabled]{opacity:.45}"+
+ "#shx .btn.go{background:#F26B4E}#shx .btn.sec{background:#F4F4F6;color:#2A2A33}#shx .btn[disabled],#shx .btn[aria-disabled]{opacity:.45}"+
  "#shx .lnk{display:block;width:100%;background:none;border:0;color:#8A8A93;font-size:14px;padding:14px}"+
  "#shx .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}#shx .chip{border:1px solid #E6E6EA;background:#fff;color:#2A2A33;border-radius:999px;padding:10px 15px;font-size:14px}#shx .chip.on{background:#2A2A33;border-color:#2A2A33;color:#fff}"+
  "#shx input{box-sizing:border-box;width:100%;font-family:inherit;font-size:16px;color:#2A2A33;border:1px solid #E6E6EA;border-radius:14px;padding:13px 14px;background:#fff;margin:0 0 12px;-webkit-appearance:none;min-height:48px}"+
@@ -154,16 +154,19 @@ var SHARE=(function(){
    var head='<div class="cap">Вход в Forma</div><h2>'+(from==="after"?"Сохраните свой кабинет":from==="join"?"Войдите в свой кабинет":m.phone?"Кабинет сохранён":"Вход с любого телефона")+'</h2>';
    if(m.phone&&from!=="join"){open("sign",head+'<p>Вы вошли по номеру +'+esc(String(m.phone).replace(/\D/g,""))+'. На новом телефоне войдите тем же способом, и тренировки вернутся.</p><button class="btn" id="shX">Хорошо</button>',sheet);on("#shX",close);return}
    if(!m.telegram&&!m.vk&&!m.yandex){open("sign",head+'<p>Вход через Telegram, Яндекс и VK пока не включён. Сделайте резервную копию в «Профиле».</p><button class="btn" id="shX">Закрыть</button>',sheet);on("#shX",cancel);return}
-   open("sign",head+'<p>'+(from==="landing"||from==="join"?"Тренировки и программа вернутся на этот телефон.":"История тренировок сохранится на сервере и вернётся на любом телефоне.")+' Нужен только номер телефона.</p>'+
-    (m.telegram?'<label for="shPh">Номер телефона</label><input id="shPh" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00"><button class="btn" id="shTg">Войти через Telegram</button>':"")+
-    (m.yandex?'<button class="btn sec" data-pr="yandex">Войти с Яндекс ID</button>':"")+(m.vk?'<button class="btn sec" data-pr="vk">Войти с VK ID</button>':"")+
+   open("sign",head+'<p>'+(from==="landing"||from==="join"?"Тренировки и программа вернутся на этот телефон.":"История тренировок сохранится на сервере и вернётся на любом телефоне.")+'</p>'+
+    (m.yandex?'<button class="btn" data-pr="yandex">Войти с Яндекс ID</button>':"")+(m.vk?'<button class="btn sec" data-pr="vk">Войти с VK ID</button>':"")+
+    (m.telegram?'<a class="btn sec" id="shTg" target="_blank" rel="noopener" aria-disabled="true">Войти через Telegram</a>':"")+
     '<div class="err" id="shErr" role="alert"></div><div class="fine">Продолжая, вы соглашаетесь на хранение номера и тренировок на сервере Forma.</div><button class="lnk" id="shX">'+(from==="after"?"Позже":"Назад")+'</button>',sheet);
    on("#shX",cancel);
-   on("#shTg",function(){var d=$("#shPh").value.replace(/\D/g,"");if(d.length===11&&(d[0]==="7"||d[0]==="8"))d=d.slice(1);if(d.length!==10){err("Введите номер полностью");return}
-    var b=$("#shTg");b.disabled=true;err("");
-    NET.api("tg-start",{phone:"+7"+d}).then(function(r){if(CUR_KIND!=="sign")return;
-     open("sign",head+'<p>Откройте Telegram и нажмите «Войти в Forma», потом вернитесь сюда.</p><a class="btn" id="shOpen" target="_blank" rel="noopener" href="'+esc(r.url)+'">Открыть Telegram</a><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>',sheet);
-     on("#shX",cancel);poll(r.nonce,from,Date.now())},function(){b.disabled=false;err("Не получилось. Проверьте интернет и номер")})});
+   /* ссылку на бота берём заранее, чтобы Telegram открывался с первого нажатия */
+   if(m.telegram){var a=$("#shTg"),nonce="";
+    var get=function(){return NET.api("tg-start",{}).then(function(r){if(CUR_KIND!=="sign"||!a.isConnected)return;nonce=r.nonce;a.href=r.url;a.removeAttribute("aria-disabled")},function(){err("Telegram сейчас недоступен. Нажмите ещё раз")})};
+    a.onclick=function(){if(!nonce){get();return}
+     setTimeout(function(){if(CUR_KIND!=="sign")return;
+      open("sign",head+'<p>В Telegram нажмите «Войти в Forma» и вернитесь сюда.</p><a class="btn" target="_blank" rel="noopener" href="'+esc(a.href)+'">Открыть Telegram ещё раз</a><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>',sheet);
+      on("#shX",cancel);poll(nonce,from,Date.now())},0)};
+    get()}
    [].forEach.call(BOX.querySelectorAll("[data-pr]"),function(b){b.onclick=function(){b.disabled=true;
     NET.api("oauth-start",{provider:b.dataset.pr}).then(function(r){ls("fnet.si",JSON.stringify({from:from,code:JK,t:Date.now()}));location.href=r.url},function(){b.disabled=false;err("Не получилось. Попробуйте ещё раз")})}});
   },function(){open("sign",'<h2>Нет связи</h2><p>Для входа нужен интернет.</p><button class="btn" id="shX">Закрыть</button>',sheet);on("#shX",cancel)})}

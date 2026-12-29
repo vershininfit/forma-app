@@ -405,6 +405,9 @@ await tgMsg({ text: '/start ' + N2 }); await tgMsg({ contact: { phone_number: '+
 r = await api('POST', '/v1/auth/tg/check', G.token, { nonce: N2 }); assert.equal(r.s, 200); assert.equal(r.b.status, 'ok'); assert.equal(r.b.phone, '+79120001122'); assert.equal(r.b.restored, false); assert.equal(r.b.hasProfile, false);
 assert.equal(r.b.userId, G.userId); ok('номер совпал: гостевой аккаунт устройства получает этот телефон');
 assert.equal((await api('POST', '/v1/auth/tg/check', G.token, { nonce: N2 })).s, 410); ok('вход по одному nonce работает один раз');
+{ const D = await dev(42); const s = await api('POST', '/v1/auth/tg/start', D.token, {}); assert.equal(s.s, 200);
+  await tgMsg({ text: '/start ' + s.b.nonce }); await tgMsg({ contact: { phone_number: '79125550011', user_id: 501 } });
+  const c = await api('POST', '/v1/auth/tg/check', D.token, { nonce: s.b.nonce }); assert.equal(c.b.status, 'ok'); assert.equal(c.b.phone, '+79125550011'); ok('Telegram: вход без ввода номера, номер берётся из своего контакта'); }
 r = await api('GET', '/v1/me/profile', G.token); assert.equal(r.b.phone, '+79120001122'); assert.equal(r.b.profile, null);
 const PROF = { name: 'Анна', sex: 'f', birth: '1990-05-17', h: 168, w: 62, goal: 'shape', lvl: 2, where: 'home', eq: ['body', 'trx'], cau: ['колени'], coach: { mode: 'self', code: '' }, evil: '<script>', hm: { a: 1 } };
 r = await api('PUT', '/v1/me/profile', G.token, { profile: PROF }); assert.equal(r.s, 200);
