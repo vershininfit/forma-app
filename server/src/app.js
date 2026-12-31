@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { signToken, readToken, checkCode, inviteCode, Limiter } from './auth.js';
 import { installLogin } from './login.js';
+import { installVideo } from './video.js';
 
 const TOKEN_TTL = 60 * 24 * 3600;        // 60 дней, обновляется при каждом заходе в /v1/me
 const MAX_BODY = 512 * 1024;
@@ -20,7 +21,7 @@ class HttpError extends Error {
 }
 const bad = (code, extra) => new HttpError(400, code, extra);
 
-export function createApp({ db, secret, trustProxy = false, log = () => {}, sms = { send: async () => {} }, demo = null, smsDailyCap = 500, phoneAuth = false, push = null, origins = null, login = {}, appUrl = '', clock = () => new Date() }) {
+export function createApp({ db, secret, trustProxy = false, log = () => {}, sms = { send: async () => {} }, demo = null, smsDailyCap = 500, phoneAuth = false, push = null, origins = null, login = {}, appUrl = '', video = null, clock = () => new Date() }) {
   if (!secret || secret.length < 32) throw new Error('SECRET must be at least 32 chars');
   const lim = new Limiter();
   const restT = new Map();   // таймеры «Отдых окончен» по пользователю
@@ -116,7 +117,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
 
   // ---------- обработчики ----------
   const routes = [];
-  const route = (method, re, fn) => routes.push({ method, re, fn });
+  const route = (method, re, fn, opt = {}) => routes.push({ method, re, fn, raw: !!opt.raw });   // raw: тело запроса читает сам маршрут (загрузка видео)
 
   route('POST', /^\/v1\/auth\/device$/, async ({ req, body }) => {
     if (!lim.hit('dev:' + ip(req), 30, 3600e3)) throw new HttpError(429, 'rate_limited');
@@ -856,6 +857,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   route('GET', /^\/health$/, async () => { await db.query('SELECT 1'); return { ok: true }; });
 
   // ---------- HTTP ----------
+  const vid = installVideo({ db, route, auth, bad, HttpError, lim, ip, secret, video, log });
   async function readBody(req) {
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new HttpError(413, 'body_too_large'); chunks.push(c); }
@@ -873,8 +875,9 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = url.pathname.match(r.re); if (!m) continue;
-        const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req);
-        const out = await r.fn({ req, url, m, body });
+        const body = r.raw || req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req);
+        const out = await r.fn({ req, res, url, m, body, cors });
+        if (out && out.__sent) return;
         if (out && typeof out.__ics === 'string') { res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, no-cache', ...cors }); return res.end(out.__ics); }
         return send(200, out);
       }
@@ -884,7 +887,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
         const extra = e.code === 'locked' || e.status === 429 ? { 'retry-after': String(e.extra?.retryAfterSec || 60) } : {};
         return send(e.status, { error: e.code, ...(e.extra || {}) }, extra);
       }
-      log('error', e); send(500, { error: 'server_error' });
+      log('error', e); if (res.headersSent) return res.destroy(); send(500, { error: 'server_error' });
     }
   }
 
@@ -922,5 +925,5 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   }
 
   const sched = makeScheduler({ db, notify, log });
-  return { handler, attachWs, emitTx, kick, notify, tick: sched.tick, close: () => { clearInterval(sweeper); for (const t of restT.values()) clearTimeout(t); restT.clear(); }, _lim: lim, _rest: restT };
+  return { handler, attachWs, emitTx, kick, notify, video: vid, tick: sched.tick, close: () => { vid.close(); clearInterval(sweeper); for (const t of restT.values()) clearTimeout(t); restT.clear(); }, _lim: lim, _rest: restT };
 }

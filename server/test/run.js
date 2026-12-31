@@ -557,5 +557,39 @@ srv2.close(); app2.close();
   assert.equal((await api('GET', '/v1/online', K.token)).b.list.length, 0);
   assert.ok(!(await (await fetch(base + feed.b.path)).text()).includes('zoom.us')); ok('отмена убирает тренировку у клиента и из календаря');
 }
+
+// ===== Видео: загрузка частями, обработка, доступ =====
+{
+  const { spawnSync, execFile } = await import('node:child_process'); const fs = await import('node:fs'); const os = await import('node:os'); const pth = await import('node:path');
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) console.log('— видео: ffmpeg не установлен, проверки пропущены');
+  else {
+    const dir = fs.mkdtempSync(pth.join(os.tmpdir(), 'fv-')), src = (n, size, extra = []) => { const f = pth.join(dir, n); spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=' + size + ':rate=30:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', ...extra, '-shortest', f]); return fs.readFileSync(f); };
+    const A2 = createApp({ db, secret: 'x'.repeat(40), video: { dir: pth.join(dir, 'store') }, log: () => {} }); await A2.video.ready;
+    const S2 = http.createServer(A2.handler); await new Promise((r) => S2.listen(0, r)); const B2 = 'http://127.0.0.1:' + S2.address().port;
+    const q = async (method, p, tok, body, raw) => { const r = await fetch(B2 + p, { method, headers: { ...(raw ? {} : { 'content-type': 'application/json' }), ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: raw || (body ? JSON.stringify(body) : undefined) }); return { s: r.status, b: await r.json().catch(() => ({})) }; };
+    const dev = async (d) => (await q('POST', '/v1/auth/device', null, { deviceId: d })).b.token;
+    const ct = await dev('video-coach-device-000001'), kt = await dev('video-client-device-00001');
+    const cid = JSON.parse(Buffer.from(ct.split('.')[0], 'base64url')).sub; await db.query("UPDATE users SET role='coach' WHERE id=$1", [cid]);
+    const put = async (tok, name, buf, meta) => { const u = await q('POST', '/v1/video/up', tok, { name, size: buf.length }); assert.equal(u.s, 200); const half = buf.length >> 1; let r = await q('PUT', '/v1/video/up/' + u.b.id + '?off=0', tok, null, buf.subarray(0, half)); assert.equal(r.b.off, half);
+      assert.equal((await q('PUT', '/v1/video/up/' + u.b.id + '?off=0', tok, null, buf.subarray(0, 10))).s, 409); assert.equal((await q('POST', '/v1/video/up/' + u.b.id + '/done', tok, meta)).s, 409);
+      const again = await q('POST', '/v1/video/up', tok, { name, size: buf.length }); assert.equal(again.b.id, u.b.id); assert.equal(again.b.off, half);
+      r = await q('PUT', '/v1/video/up/' + u.b.id + '?off=' + half, tok, null, buf.subarray(half)); assert.equal(r.b.off, buf.length); assert.equal((await q('POST', '/v1/video/up/' + u.b.id + '/done', tok, meta)).s, 200); return u.b.id; };
+    const wait = async (id) => { for (let i = 0; i < 240; i++) { const v = (await q('GET', '/v1/coach/video', ct)).b.list.find((x) => x.id === id); if (v.status === 'ready' || v.status === 'error') return v; await new Promise((r) => setTimeout(r, 250)); } throw new Error('обработка не закончилась'); };
+    assert.equal((await q('POST', '/v1/video/up', kt, { name: 'a.mov', size: 5 })).s, 403); assert.equal((await q('GET', '/v1/coach/video', kt)).s, 403); ok('видео: загружать и смотреть список может только тренер');
+    const ex = await put(ct, 'Присед.mov', src('a.mov', '360x640'), { kind: 'ex', exId: '77', title: 'Присед' }); const ev = await wait(ex); assert.equal(ev.status, 'ready', ev.err); ok('видео: загрузка частями продолжается после обрыва, техника обработана');
+    assert.equal((await q('GET', '/v1/video', kt)).b.ex['77'], undefined); const link = (await q('GET', '/v1/video', ct)).b.ex['77'].src;
+    assert.equal((await q('PUT', '/v1/coach/video/' + ex, ct, { pub: true })).s, 200); assert.ok((await q('GET', '/v1/video', kt)).b.ex['77'].src); ok('видео: клиент видит технику только после «Показать клиентам»');
+    let r = await fetch(B2 + link, { headers: { range: 'bytes=0-99' } }); assert.equal(r.status, 206); assert.equal((await r.arrayBuffer()).byteLength, 100); assert.match(r.headers.get('content-range'), /^bytes 0-99\/\d+$/);
+    assert.equal((await fetch(B2 + link.replace(/\/f\/./, '/f/x'))).status, 403); assert.equal((await fetch(B2 + link.replace('v.mp4', '..%2f..%2fup'))).status, 404); assert.equal((await q('GET', '/v1/me', link.split('/')[4])).s, 401); ok('видео: отдача частями; чужая подпись, обход папок и вход по ссылке не работают');
+    const pc = (await q('POST', '/v1/coach/video/pair', ct)).b.code; assert.equal((await q('POST', '/v1/coach/video/pair', kt)).s, 403); const mt = (await q('POST', '/v1/video/pair', null, { code: pc.toLowerCase() })).b.token; assert.ok(mt); assert.equal((await q('POST', '/v1/video/pair', null, { code: pc })).s, 403); assert.equal((await q('GET', '/v1/me', mt)).s, 401); assert.equal((await q('GET', '/v1/coach/clients', mt)).s, 401); ok('видео: код для Mac одноразовый и даёт доступ только к видео');
+    const ls = await put(mt, 'Урок 1.mp4', src('b.mp4', '1280x720'), { kind: 'lesson', course: 'TRX Mobility', title: 'Плечи', desc: 'Верх', sort: 1 }); const lv = await wait(ls); assert.equal(lv.status, 'ready', lv.err);
+    assert.equal((await q('GET', '/v1/video', kt)).b.courses.length, 0); assert.equal((await q('GET', '/v1/video/open/' + ls, kt)).s, 403); const op = (await q('GET', '/v1/video/open/' + ls, ct)).b; assert.deepEqual(op.q, ['720', '480']);
+    const ms = await (await fetch(B2 + op.base + 'master.m3u8')).text(); assert.ok(ms.includes('RESOLUTION=1280x720')); const pl = await (await fetch(B2 + op.base + '720/index.m3u8')).text(); assert.ok(pl.includes('METHOD=AES-128,URI="../key"')); assert.equal((await (await fetch(B2 + op.base + 'key')).arrayBuffer()).byteLength, 16);
+    const seg = Buffer.from(await (await fetch(B2 + op.base + '720/s0000.ts')).arrayBuffer()); assert.notEqual(seg[0], 0x47); const dec = await new Promise((ok2) => execFile('ffprobe', ['-v', 'error', '-allowed_extensions', 'ALL', '-show_entries', 'format=duration', '-of', 'csv=p=0', B2 + op.base + 'master.m3u8'], (e, o) => ok2(String(o || e)))); assert.ok(Math.abs(parseFloat(dec) - 4) < .5, dec); ok('видео: урок закрыт для клиента, кусочки зашифрованы, по ссылке тренера играет');
+    const bd = await put(ct, 'плохой.mov', Buffer.from('это не видео, а текст'), { kind: 'ex', exId: '78' }); assert.equal((await wait(bd)).status, 'error');
+    for (const id of [ex, ls, bd]) assert.equal((await q('DELETE', '/v1/coach/video/' + id, ct)).s, 200); assert.equal(fs.existsSync(pth.join(dir, 'store', ex)), false); ok('видео: битый файл даёт понятную ошибку, удаление убирает файлы');
+    A2.close(); S2.close(); fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 console.log('\nГотово: ' + n + ' проверок');
 wsh.close(); app.close(); server.close(); await db.close(); process.exit(0);

@@ -41,6 +41,9 @@ services:
       VK_CLIENT_ID: ${VK_CLIENT_ID:-}
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
       YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+      VIDEO_DIR: /video
+    volumes:
+      - videodata:/video
 
   web:
     image: caddy:2-alpine
@@ -72,5 +75,6 @@ services:
 
 volumes:
   dbdata:
+  videodata:
   caddydata:
   caddyconfig:

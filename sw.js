@@ -1,5 +1,5 @@
 // Forma service worker: HTML всегда с сети (правки приходят сразу), оффлайн — из кэша.
-const V="20261231-2035";
+const V="20261231-2330";
 const C = "forma-" + V;
 const NAV_MS = 3500;   // сколько ждём сервер при открытии, дальше показываем копию из кэша
 const PRE = ["./", "./index.html", "./share.js", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon-180.png", "./fonts/fonts.css", "./lib/zxing.min.js", "./data/base_products.json", "./data/ru_products.json", "./fonts/onest-cyrillic-wght-normal.woff2", "./fonts/onest-latin-wght-normal.woff2", "./landing.html", "./img/landing/f_body.webp", "./img/landing/f_mask.webp", "./img/landing/m_body.webp", "./img/landing/m_mask.webp"];
@@ -10,6 +10,7 @@ self.addEventListener("fetch", e => {
   const r = e.request;
   if (r.method !== "GET" || new URL(r.url).origin !== location.origin) return;
   if (/^\/(v1\/|health$)/.test(new URL(r.url).pathname)) return;   // API и проверка живости: всегда с сети, не из кэша
+  if (r.headers.has("range") || /\.mp4$/.test(new URL(r.url).pathname)) return;   // видео: всегда с сети, в кэш не кладём
   const nav = r.mode === "navigate" || /\.(html|webmanifest)$/.test(new URL(r.url).pathname);
   if (nav) {
     // Сеть с ограничением по времени: если сервер молчит дольше NAV_MS или отвечает ошибкой (5xx, страница хостинга),

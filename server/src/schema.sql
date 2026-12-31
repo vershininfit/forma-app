@@ -263,3 +263,24 @@ CREATE TABLE IF NOT EXISTS online_sessions (
   reminded   boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- видео: техника упражнений (ex) и уроки курсов (lesson). Файлы лежат на диске в VIDEO_DIR/<id>/
+CREATE TABLE IF NOT EXISTS videos (
+  id         uuid PRIMARY KEY,
+  coach_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       text NOT NULL CHECK (kind IN ('ex','lesson')),
+  status     text NOT NULL DEFAULT 'up' CHECK (status IN ('up','wait','work','ready','error')),
+  ex_id      text NOT NULL DEFAULT '',        -- id упражнения из каталога
+  course     text NOT NULL DEFAULT '',        -- название курса
+  title      text NOT NULL DEFAULT '',
+  descr      text NOT NULL DEFAULT '',
+  sort       int  NOT NULL DEFAULT 0,
+  pub        boolean NOT NULL DEFAULT false,  -- ролик техники виден клиентам
+  fname      text NOT NULL DEFAULT '',
+  bytes      bigint NOT NULL DEFAULT 0,
+  dur        real NOT NULL DEFAULT 0,
+  q          jsonb NOT NULL DEFAULT '[]',
+  err        text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS videos_kind ON videos(kind, status);

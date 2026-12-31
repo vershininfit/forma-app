@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#ffffff"><title>Forma: видео</title>
+<link rel="stylesheet" href="fonts/fonts.css"><link rel="icon" href="icons/icon-192.png">
+<style>
+:root{--ink:#17171A;--ink2:#6A6A75;--line:rgba(23,23,26,.09);--soft:#F4F4F6;--coral:#E0572F;--coral-soft:#FCEBE4;--green:#4FB874;--gi:#2B8A52;--gs:#E3F4EA;--red:#B63A30;--sans:"Onest",system-ui,sans-serif;--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;--e:cubic-bezier(.32,.72,0,1)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}html{color-scheme:light;-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--ink);font:400 15px/1.5 var(--sans);padding:calc(env(safe-area-inset-top) + 12px) 18px calc(env(safe-area-inset-bottom) + 40px)}
+button,input,select{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+main{max-width:760px;margin:auto}header{display:flex;align-items:center;gap:12px;margin-bottom:18px}h1{font:400 24px/1.2 var(--serif);margin:0;flex:1}h2{font:400 20px/1.25 var(--serif);margin:32px 0 10px}p{margin:0}small,.s{font-size:13px;line-height:1.4;color:var(--ink2)}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}header .ib{box-shadow:0 0 0 1px var(--line)}
+.b{min-height:48px;padding:0 20px;border-radius:24px;box-shadow:inset 0 0 0 1px var(--line);background:#fff;white-space:nowrap}.b.p{background:var(--gs);color:var(--gi);box-shadow:none}.b.c{background:var(--coral-soft);color:#B4401D;box-shadow:none}.b.m{min-height:44px;padding:0 16px;font-size:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:24px;padding:4px;margin-bottom:12px}.seg button{min-height:44px;border-radius:22px;font-size:14px}.seg .on{background:#fff;box-shadow:0 2px 8px rgba(23,23,26,.1)}
+.drop{display:block;width:100%;border-radius:28px;background:#FAF7F3;padding:30px 20px;text-align:center;transition:background .3s var(--e)}.drop b{display:block;font:400 19px/1.3 var(--serif);margin-bottom:4px}body.over .drop{background:var(--coral-soft)}
+.f{display:block;width:100%;height:48px;border:0;border-radius:18px;background:var(--soft);padding:0 16px;font-size:16px;margin-top:8px}.f::placeholder{color:#75757F}label.l{display:block;margin-top:12px;font-size:13px;color:var(--ink2)}
+.q{padding:14px 0;border-top:1px solid var(--line)}.q:first-child{border:0}.r{display:flex;align-items:center;gap:10px}.r>.t{flex:1;min-width:0}.t b{display:block;font-weight:400;overflow-wrap:anywhere}.t .s{overflow-wrap:anywhere}
+.ok{color:var(--gi)}.no{color:var(--red)}.bar{height:4px;border-radius:2px;background:rgba(23,23,26,.09);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--green);transition:width .3s linear}
+.pic{width:46px;height:61px;border-radius:12px;object-fit:cover;background:#E7DED3;flex:none}.pic.w{width:96px;height:54px}
+.sug{border-radius:18px;box-shadow:0 0 0 1px var(--line);margin-top:6px;overflow:hidden}.sug button{display:block;width:100%;text-align:left;min-height:44px;padding:10px 16px;font-size:14px;line-height:1.35}.sug button+button{border-top:1px solid var(--line)}.sug button:hover{background:var(--soft)}
+.go{position:sticky;bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;margin-top:14px}.go .b{flex:1;box-shadow:0 10px 24px -10px rgba(30,30,60,.35)}
+.code{font:400 34px/1.2 var(--sans);letter-spacing:.08em;font-variant-numeric:tabular-nums;margin:12px 0;user-select:all;-webkit-user-select:all;white-space:nowrap}.card{border-radius:28px;box-shadow:0 0 0 1px var(--line);padding:20px;margin-top:12px}.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+dialog{border:0;border-radius:28px;padding:24px;max-width:min(360px,calc(100vw - 36px));color:inherit}dialog::backdrop{background:rgba(23,23,26,.34)}dialog h3{font:400 20px/1.25 var(--serif);margin:0 0 6px}
+#say{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translate(-50%,-90px);background:#fff;box-shadow:0 10px 30px rgba(23,23,26,.16),0 0 0 1px var(--line);border-radius:24px;padding:12px 20px;font-size:14px;max-width:calc(100vw - 36px);width:max-content;transition:transform .45s var(--e),visibility .45s;visibility:hidden;z-index:9}#say.on{transform:translate(-50%,0);visibility:visible}
+@media (max-width:380px){.code{font-size:28px}}@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<header><button class="ib" id="back" aria-label="В приложение"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Видео</h1><button class="b m" id="mac" hidden>Подключить Mac</button></header>
+<section id="sIn" hidden><div class="card"><h2 style="margin-top:0">Подключите этот компьютер</h2><p class="s">На телефоне: Forma, Профиль, «Видео», «Подключить Mac». Введите код, который там появится.</p><form id="fCode"><input class="f" id="code" aria-label="Код с телефона" placeholder="Код с телефона" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="11"><button class="b p" style="width:100%;margin-top:8px">Подключить</button></form><p class="s no" id="eCode" role="alert" style="margin-top:8px"></p></div></section>
+<section id="sNo" hidden><div class="card"><h2 style="margin-top:0" id="noT"></h2><p class="s" id="noP"></p><button class="b" id="again" style="margin-top:14px">Проверить снова</button></div></section>
+<section id="sUp" hidden>
+<div class="card" id="pair" hidden style="margin:0 0 16px"><p class="s">Откройте на Mac <b style="color:var(--ink);font-weight:400" id="pUrl"></b> и введите код</p><div class="code" id="pCode"></div><p class="s">Код действует 10 минут и срабатывает один раз. Mac останется подключённым 30 дней.</p></div>
+<div class="seg" role="group" aria-label="Что загружаем"><button data-k="ex">Техника упражнений</button><button data-k="lesson">Уроки курса</button></div>
+<div id="cBox"><label class="l">Название курса<input class="f" id="course" list="courses" placeholder="Например, TRX Mobility" maxlength="80"></label><datalist id="courses"></datalist><div style="height:12px"></div></div>
+<button class="drop" id="drop"><b id="dT"></b><span class="s" id="dS"></span></button><input type="file" id="file" accept="video/*,.mov,.mp4,.m4v" multiple hidden>
+<div id="queue" style="margin-top:10px"></div><div class="go" id="go" hidden><button class="b p" id="start"></button></div>
+<h2>Уже на сервере</h2><p class="s" id="free"></p><div id="list"></div>
+</section></main>
+<dialog id="dlg"><h3 id="dgT"></h3><p class="s" id="dgP"></p><div class="act"><button class="b m c" id="dgY">Удалить</button><button class="b m" id="dgN">Оставить</button></div></dialog><div id="say" role="status"></div>
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i)},touch=matchMedia("(pointer:coarse)").matches;
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return null}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var API=String(ls("fnet.api")||location.origin).replace(/\/+$/,""),kind=ls("forma.vkind")==="lesson"?"lesson":"ex",Q=[],L=[],CAT=[],free=null,running=false,uid=0,lock=null,sT=0,app=false,edit=null;
+function tok(){var t=null;try{t=(JSON.parse(ls("fnet")||"null")||{}).tok}catch(e){}return app&&t?t:ls("forma.vup")||t}
+function say(t){$("say").textContent=t;$("say").classList.add("on");clearTimeout(sT);sT=setTimeout(function(){$("say").classList.remove("on")},3200)}
+function err(c,b){var e=new Error((b&&b.error)||"http"+c);e.code=c;e.body=b||{};return e}
+function api(m,p,b){var h={};if(b)h["content-type"]="application/json";var t=tok();if(t)h.authorization="Bearer "+t;return fetch(API+p,{method:m,headers:h,body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw err(r.status,j);return j})})}
+var MSG={disk_full:"На сервере мало места. Удалите лишнее или увеличьте диск",bad_file:"Файл пустой или больше 12 ГБ",bad_fields:"Заполните название и курс",video_off:"Хранилище видео на сервере ещё не включено"};
+function why(e){return MSG[e.message]||(e.code===401||e.code===403?"Вход устарел. Подключитесь заново":e.code?"Сервер ответил ошибкой. Попробуйте ещё раз":"Нет связи. Продолжим, когда появится интернет")}
+function gb(n){return n>=1073741824?(n/1073741824).toFixed(1).replace(".",",")+" ГБ":Math.max(1,Math.round(n/1048576))+" МБ"}
+function show(s){["sIn","sNo","sUp"].forEach(function(x){$(x).hidden=x!==s});$("mac").hidden=!(s==="sUp"&&app)}
+
+/* ---------- вход: в приложении по входу тренера, на компьютере по коду с телефона ---------- */
+function enter(){var a=null;try{a=(JSON.parse(ls("fnet")||"null")||{}).tok}catch(e){}app=!!a;
+ return api("GET","/v1/coach/video").then(ok,function(e){if(app&&ls("forma.vup")&&(e.code===401||e.code===403)){app=false;return api("GET","/v1/coach/video").then(ok,bad)}bad(e)})
+ function ok(j){take(j);show("sUp");draw()}
+ function bad(e){if(e.code===401||e.code===403){if(e.code===401&&ls("forma.vup"))ls("forma.vup",null);if(touch&&a){no("Раздел для тренера","Включите режим тренера в Профиле и вернитесь сюда.")}else show("sIn")}else if(e.message==="video_off"||e.code===404)no("Видео ещё не включено",MSG.video_off+".");else no("Нет связи с сервером","Проверьте интернет. Уже загруженное не потеряется.")}}
+function no(t,p){$("noT").textContent=t;$("noP").textContent=p;show("sNo")}
+$("again").onclick=enter;
+$("fCode").onsubmit=function(e){e.preventDefault();var c=$("code").value.toUpperCase().replace(/[^A-Z0-9]/g,"");$("eCode").textContent="";if(c.length!==8){$("eCode").textContent="В коде 8 знаков";return}
+ fetch(API+"/v1/video/pair",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code:c})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw err(r.status,j);ls("forma.vup",j.token);$("code").value="";enter()})}).catch(function(e){$("eCode").textContent=e.message==="bad_code"?"Код не подошёл или истёк. Возьмите новый на телефоне":e.code===429?"Слишком много попыток. Подождите 10 минут":why(e)})};
+$("mac").onclick=function(){api("POST","/v1/coach/video/pair").then(function(j){$("pUrl").textContent=location.host+location.pathname;$("pCode").textContent=j.code.slice(0,4)+" "+j.code.slice(4);$("pair").hidden=false;scrollTo({top:0,behavior:"smooth"});setTimeout(function(){$("pair").hidden=true},j.ttlSec*1000)},function(e){say(why(e))})};
+$("back").onclick=function(){if(running&&!confirm("Загрузка ещё идёт. Выйти? Продолжить можно, выбрав те же файлы."))return;leave=true;location.href="./"};var leave=false;
+addEventListener("beforeunload",function(e){if(running&&!leave){e.preventDefault();e.returnValue=""}});
+
+/* ---------- каталог упражнений берём из приложения, чтобы названия всегда совпадали ---------- */
+function norm(s){return String(s).toLowerCase().normalize("NFC").replace(/ё/g,"е").replace(/\.[a-z0-9]{2,4}$/,"").replace(/[^a-zа-я0-9]+/g," ").trim()}
+function wrd(s){return s.split(" ").filter(function(w){return w.length>1||/\d/.test(w)})}
+function stem(w){return w.length>4?w.slice(0,Math.max(4,w.length-2)):w}
+var catP=fetch("index.html").then(function(r){return r.text()}).then(function(t){var i=t.indexOf("var FCAT=["),j=t.indexOf("];",i);CAT=JSON.parse(t.slice(i+9,j+1)).map(function(e){var n=norm(e.n);return {id:String(e.id),n:e.n,k:n,w:wrd(n).map(stem)}});draw()}).catch(function(){say("Список упражнений не загрузился. Обновите страницу")});
+function byId(id){for(var i=0;i<CAT.length;i++)if(CAT[i].id===id)return CAT[i];return null}
+function find(q){var n=norm(q),w=wrd(n).map(stem);if(!w.length)return [];return CAT.map(function(e){var hit=w.filter(function(x){return e.w.some(function(y){return y.indexOf(x)===0||x.indexOf(y)===0})}).length;return {e:e,hit:hit,s:hit/w.length+hit/(e.w.length||1)*.6+(e.k===n?2:0)}}).filter(function(x){return x.hit>=Math.ceil(w.length*.6)}).sort(function(a,b){return b.s-a.s||a.e.k.length-b.e.k.length}).slice(0,6)}
+/* сами ставим упражнение только при полном совпадении названия или номера, иначе предлагаем похожие */
+function guess(name){var n=norm(name),e;if(/^\d+$/.test(n)&&(e=byId(n)))return e;var same=CAT.filter(function(x){return x.k===n||x.k===n.replace(/ \d$/,"")});return same.length===1?same[0]:null}
+
+/* ---------- выбор файлов ---------- */
+function vid(f){return /^video\//.test(f.type)||/\.(mov|mp4|m4v)$/i.test(f.name)}
+function add(fs){fs=Array.prototype.slice.call(fs).filter(function(f){return f.name.charAt(0)!=="."});var v=fs.filter(vid),n0=0;if(!v.length){if(fs.length)say("Нужны видео: MOV или MP4");return}
+ catP.then(function(){var c=$("course").value.trim(),ls0=L.filter(function(x){return x.kind==="lesson"&&x.course===c}).map(function(x){return x.sort}).concat(Q.filter(function(x){return x.kind==="lesson"}).map(function(x){return x.sort}));n0=Math.max.apply(null,[0].concat(ls0));
+  v.sort(function(a,b){return a.name.localeCompare(b.name,"ru",{numeric:true})}).forEach(function(f){if(Q.some(function(x){return x.f.name===f.name&&x.f.size===f.size&&x.st!=="ok"}))return;var q={u:++uid,f:f,kind:kind,st:"new",p:0};
+   if(kind==="ex"){var e=guess(f.name);q.ex=e?e.id:"";q.s=/^(img|dsc|mvi|video|vid|trim|rpreplay|[0-9a-f-]{16,})/i.test(f.name)?"":f.name.replace(/\.[^.]+$/,"")}
+   else{var m=/^\s*(\d{1,3})[\s._)-]+(.+)$/.exec(f.name.replace(/\.[^.]+$/,""));q.sort=m?+m[1]:++n0;q.title=m?m[2].trim():/^(img|dsc|mvi|video|vid)[_ -]?\d/i.test(f.name)?"":f.name.replace(/\.[^.]+$/,"");q.desc=""}
+   Q.push(q)});draw()})}
+$("drop").onclick=function(){$("file").click()};$("file").onchange=function(){add(this.files);this.value=""};
+var dn=0;addEventListener("dragenter",function(e){e.preventDefault();dn++;document.body.classList.add("over")});addEventListener("dragleave",function(){if(--dn<=0){dn=0;document.body.classList.remove("over")}});addEventListener("dragover",function(e){e.preventDefault()});
+addEventListener("drop",function(e){e.preventDefault();dn=0;document.body.classList.remove("over");if($("sUp").hidden)return;var it=Array.prototype.slice.call(e.dataTransfer.items||[]).map(function(i){return i.webkitGetAsEntry&&i.webkitGetAsEntry()}).filter(Boolean);if(!it.length){add(e.dataTransfer.files);return}Promise.all(it.map(walk)).then(function(a){add([].concat.apply([],a))})});
+function walk(n){return new Promise(function(ok){if(n.isFile){n.file(function(f){ok([f])},function(){ok([])});return}var rd=n.createReader(),all=[];(function more(){rd.readEntries(function(x){if(!x.length){Promise.all(all.map(walk)).then(function(a){ok([].concat.apply([],a))});return}all=all.concat(Array.prototype.slice.call(x));more()},function(){ok([])})})()})}
+
+/* ---------- очередь: по одному файлу кусками по 4 МБ, после обрыва с того же места ---------- */
+function ready(q){return q.kind==="ex"?!!q.ex:!!(q.title&&q.title.trim()&&$("course").value.trim())}
+function wait(ms){return new Promise(function(r){var t=setTimeout(r,ms);addEventListener("online",function(){clearTimeout(t);r()},{once:true})})}
+function put(q,id,off,ch){return new Promise(function(ok,no){var x=new XMLHttpRequest();q.x=x;x.open("PUT",API+"/v1/video/up/"+id+"?off="+off);x.timeout=180000;x.setRequestHeader("authorization","Bearer "+tok());x.setRequestHeader("content-type","application/octet-stream");x.upload.onprogress=function(e){prog(q,off+e.loaded)};x.onload=function(){var j={};try{j=JSON.parse(x.responseText)}catch(e){}if(x.status<300)ok(j.off);else no(err(x.status,j))};x.onerror=x.ontimeout=function(){no(new Error("net"))};x.onabort=function(){var e=new Error("stop");e.stop=1;no(e)};x.send(q.f.slice(off,Math.min(q.f.size,off+ch)))})}
+function prog(q,n){q.p=Math.min(1,n/q.f.size);var t=Date.now();if(!q.t0){q.t0=t;q.n0=n}var v=(n-q.n0)/Math.max(1,(t-q.t0)/1000),l=v>0&&t-q.t0>4000?(q.f.size-n)/v:0,el=$("q"+q.u);if(!el)return;var b=el.querySelector(".bar i"),s=el.querySelector("[data-s]");if(b)b.style.width=q.p*100+"%";if(s)s.textContent=Math.round(q.p*100)+"% из "+gb(q.f.size)+(l?", ещё "+(l<60?"меньше минуты":"около "+Math.round(l/60)+" мин"):"")}
+async function send(q){var j,off,tries=0;q.t0=0;
+ for(;;){try{if(q.del)return;j=await api("POST","/v1/video/up",{name:q.f.name,size:q.f.size});q.id=j.id;off=j.off;prog(q,off);
+   while(off<q.f.size){if(q.del)return;try{off=await put(q,j.id,off,j.chunk);tries=0}catch(e){if(e.message==="bad_offset"&&e.body.off>=0){off=e.body.off;continue}throw e}}
+   await api("POST","/v1/video/up/"+j.id+"/done",q.kind==="ex"?{kind:"ex",exId:q.ex,title:(byId(q.ex)||{}).n||""}:{kind:"lesson",course:$("course").value.trim(),title:q.title.trim(),desc:(q.desc||"").trim(),sort:+q.sort||0});return}
+  catch(e){if(e.stop||q.del)return;if(e.code&&e.code<500&&e.code!==409&&e.code!==429&&e.code!==408&&e.message!=="upload_broken")throw e;if(e.message==="disk_full"||e.message==="video_off")throw e;if(++tries>40)throw e;var el=$("q"+q.u),s=el&&el.querySelector("[data-s]");if(s)s.textContent="Нет связи, продолжим с "+Math.round(q.p*100)+"%";q.t0=0;await wait(Math.min(20000,1500*tries))}}}
+async function wake(on){try{if(on&&!lock&&navigator.wakeLock)lock=await navigator.wakeLock.request("screen");else if(!on&&lock){await lock.release();lock=null}}catch(e){lock=null}}
+document.addEventListener("visibilitychange",function(){if(!document.hidden){lock=null;if(running)wake(true);if(!$("sUp").hidden)refresh()}});
+async function start(){if(running)return;running=true;wake(true);var q,n=0;while((q=Q.filter(function(x){return x.st==="new"&&x.go&&ready(x)})[0])){q.st="up";q.er="";draw();try{await send(q);if(!q.del){q.st="ok";n++}}catch(e){q.st="new";q.go=false;q.er=why(e);if(e.code===401){draw();break}}Q=Q.filter(function(x){return x.st!=="ok"&&!x.del});await refresh();draw()}
+ running=false;wake(false);draw();if(n)say(n===1?"Видео загружено, сервер готовит его к показу":"Загружено видео: "+n+". Сервер готовит их к показу")}
+$("start").onclick=function(){Q.forEach(function(q){if(q.st==="new"&&ready(q))q.go=true});draw();start()};
+
+/* ---------- экран ---------- */
+function take(j){L=j.list||[];free=j.free}
+function refresh(){return api("GET","/v1/coach/video").then(function(j){take(j);drawL()},function(){})}
+setInterval(function(){if(!document.hidden&&!$("sUp").hidden&&L.some(function(x){return x.status==="wait"||x.status==="work"}))refresh()},5000);
+function qRow(q){var n=esc(q.f.name),h='<div class="q" id="q'+q.u+'"><div class="r"><div class="t">',x='<button class="ib" data-a="rm" aria-label="Убрать '+n+'"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+ if(q.st==="up"||q.go)return h+'<b>'+esc(q.kind==="ex"?(byId(q.ex)||{}).n:q.title)+'</b><span class="s" data-s>'+(q.st==="up"?Math.round(q.p*100)+"% из "+gb(q.f.size):"Ждёт очереди, "+gb(q.f.size))+'</span></div>'+x+'</div><div class="bar"><i style="width:'+q.p*100+'%"></i></div></div>';
+ h+=q.kind==="ex"&&q.ex?'<b>'+esc(byId(q.ex).n)+'</b><span class="s">'+n+", "+gb(q.f.size)+'</span></div><button class="b m" data-a="ch">Другое</button>'+x+'</div>':'<span class="s">'+n+", "+gb(q.f.size)+'</span></div>'+x+'</div>';
+ if(q.er)h+='<p class="s no">'+esc(q.er)+'</p>';
+ if(q.kind==="ex"&&!q.ex)h+='<input class="f" data-i="s" value="'+esc(q.s)+'" aria-label="Какое это упражнение" placeholder="Какое это упражнение? Начните писать" autocomplete="off"><div data-g>'+sug(q)+'</div>';
+ if(q.kind==="lesson")h+='<div class="r" style="gap:8px"><input class="f" data-i="sort" inputmode="numeric" maxlength="3" style="width:64px;flex:none;text-align:center;padding:0" value="'+(q.sort||"")+'" aria-label="Номер урока"><input class="f" data-i="title" maxlength="80" value="'+esc(q.title)+'" aria-label="Название урока" placeholder="Название урока"></div><input class="f" data-i="desc" maxlength="120" value="'+esc(q.desc)+'" aria-label="Короткое описание" placeholder="Короткое описание, можно пропустить">';
+ return h+'</div>'}
+function sug(q){var a=q.s?find(q.s):[];return a.length?'<div class="sug">'+a.map(function(x){return '<button data-a="pick" data-id="'+esc(x.e.id)+'">'+esc(x.e.n)+'</button>'}).join("")+'</div>':q.s&&q.s.length>2?'<p class="s" style="margin:8px 16px">Не нашли в каталоге. Попробуйте короче</p>':""}
+function btn(){var n=Q.filter(function(q){return q.st==="new"&&!q.go&&ready(q)}).length,m=Q.filter(function(q){return q.st==="new"&&!q.go&&!ready(q)}).length;$("go").hidden=!(n||m);$("start").disabled=!n;$("start").textContent=n?"Загрузить: "+n+(m?", осталось подписать: "+m:""):$("course").value.trim()||kind==="ex"?"Подпишите видео":"Укажите название курса"}
+function draw(){document.querySelectorAll("[data-k]").forEach(function(b){var on=b.dataset.k===kind;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});$("cBox").hidden=kind!=="lesson";
+ $("dT").textContent=touch?"Выбрать видео":"Перетащите сюда видео или папку";$("dS").textContent=(touch?"Из галереи или Файлов, можно несколько сразу. ":"Или нажмите, чтобы выбрать файлы. ")+(kind==="ex"?"Файл с названием упражнения подпишется сам":"Файл «1 Плечи.mov» станет уроком 1");
+ $("queue").innerHTML=Q.map(qRow).join("");btn();drawL()}
+var ST={up:"Не догружено. Выберите тот же файл, загрузка продолжится",wait:"Ждёт обработки"};
+function item(v){var ls=v.kind==="lesson",r=v.status==="ready",st=r?(ls?mm(v.sec)+(v.desc?", "+v.desc:""):v.pub?"Видят клиенты":"Видите только вы"):v.status==="work"?"Обработка "+v.pct+"%":v.status==="error"?"Не получилось: "+(v.err||"файл не читается"):ST[v.status];
+ var nm=ls?(v.sort?v.sort+". ":"")+v.title:v.status==="up"?v.file:(byId(v.exId)||{}).n||v.title;
+ return '<div class="q" data-v="'+v.id+'"><div class="r">'+(v.poster?'<img class="pic'+(ls?" w":"")+'" src="'+esc(API+v.poster)+'" alt="" loading="lazy">':"")+'<div class="t"><b>'+esc(nm)+'</b><span class="s'+(r&&v.pub?" ok":v.status==="error"?" no":"")+'">'+esc(st)+'</span></div>'+(ls&&r?'<button class="b m" data-a="ed">Изменить</button>':"")+(r&&!ls?'<button class="b m'+(v.pub?"":" p")+'" data-a="pub">'+(v.pub?"Скрыть":"Показать")+'</button>':"")+'<button class="ib" data-a="del" aria-label="Удалить '+esc(nm)+'"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.500 11v5M13.500 11v5"/></svg></button></div>'+(edit===v.id?'<div class="r" style="gap:8px"><input class="f" data-e="sort" inputmode="numeric" maxlength="3" style="width:64px;flex:none;text-align:center;padding:0" value="'+(v.sort||"")+'" aria-label="Номер урока"><input class="f" data-e="title" maxlength="80" value="'+esc(v.title)+'" aria-label="Название урока"></div><input class="f" data-e="desc" maxlength="120" value="'+esc(v.desc)+'" aria-label="Описание" placeholder="Короткое описание"><div class="act"><button class="b m p" data-a="sv">Сохранить</button></div>':"")+(v.status==="work"?'<div class="bar"><i style="width:'+v.pct+'%"></i></div>':"")+'</div>'}
+function mm(s){return s<60?s+" с":Math.round(s/60)+" мин"}
+function drawL(){if(edit&&$("list").contains(document.activeElement)&&document.activeElement.dataset.e)return;$("free").textContent=free==null?"":"Свободно "+gb(free)+". Исходники сервер не хранит, оставляйте их у себя";
+ var act={};Q.forEach(function(q){if(q.id)act[q.id]=1});var l=L.filter(function(v){return v.kind===kind&&!(v.status==="up"&&act[v.id])||v.status==="up"&&!act[v.id]&&kind==="ex"&&v.kind!=="ex"}),cs={};L.forEach(function(v){if(v.course)cs[v.course]=1});$("courses").innerHTML=Object.keys(cs).map(function(c){return '<option value="'+esc(c)+'">'}).join("");
+ var last=null;$("list").innerHTML=l.length?l.map(function(v){var h="";if(v.kind==="lesson"&&v.course!==last){last=v.course;h='<p class="s" style="margin-top:14px">Курс «'+esc(v.course)+'», пока видите только вы</p>'}return h+item(v)}).join(""):'<p class="s" style="margin-top:8px">Пока пусто</p>'}
+document.querySelector(".seg").onclick=function(e){var b=e.target.closest("[data-k]");if(!b||b.dataset.k===kind)return;kind=b.dataset.k;ls("forma.vkind",kind);draw()};
+$("course").value=ls("forma.vcourse")||"";$("course").oninput=function(){ls("forma.vcourse",this.value);btn()};
+$("queue").addEventListener("input",function(e){var i=e.target.dataset.i;if(!i)return;var el=e.target.closest(".q"),q=Q.filter(function(x){return "q"+x.u===el.id})[0];q[i]=i==="sort"?+e.target.value.replace(/\D/g,"")||0:e.target.value;if(i==="s")el.querySelector("[data-g]").innerHTML=sug(q);btn()});
+$("queue").addEventListener("click",function(e){var b=e.target.closest("[data-a]");if(!b)return;var el=b.closest(".q"),q=Q.filter(function(x){return "q"+x.u===el.id})[0],a=b.dataset.a;if(a==="pick"){q.ex=b.dataset.id;draw()}else if(a==="ch"){q.s="";q.ex="";draw();$("q"+q.u).querySelector("input").focus()}else if(a==="rm"){q.del=true;if(q.x)q.x.abort();Q=Q.filter(function(x){return x!==q});if(q.id)api("DELETE","/v1/coach/video/"+q.id).then(refresh,refresh);draw()}});
+$("list").addEventListener("click",function(e){var b=e.target.closest("[data-a]");if(!b)return;var row=b.closest("[data-v]"),v=L.filter(function(x){return x.id===row.dataset.v})[0],a=b.dataset.a;if(!v)return;
+ if(a==="pub"){b.disabled=true;api("PUT","/v1/coach/video/"+v.id,{pub:!v.pub}).then(function(){say(v.pub?"Скрыто от клиентов":"Клиенты увидят это видео в тренировке");refresh()},function(x){b.disabled=false;say(why(x))})}
+ else if(a==="ed"){edit=edit===v.id?null:v.id;drawL()}
+ else if(a==="sv"){var g=function(k){return row.querySelector('[data-e="'+k+'"]').value.trim()};if(!g("title")){say("Напишите название");return}api("PUT","/v1/coach/video/"+v.id,{title:g("title"),desc:g("desc"),sort:+g("sort")||0}).then(function(){edit=null;say("Сохранено");refresh()},function(x){say(why(x))})}
+ else if(a==="del"){$("dgT").textContent="Удалить видео?";$("dgP").textContent=row.querySelector("b").textContent+". Вернуть его можно будет только новой загрузкой.";$("dgY").onclick=function(){$("dlg").close();api("DELETE","/v1/coach/video/"+v.id).then(function(){say("Удалено");refresh()},function(x){say(why(x))})};$("dlg").showModal()}});
+$("dgN").onclick=function(){$("dlg").close()};
+draw();enter();
+})();
+</script></body></html>

@@ -4,7 +4,7 @@ import { pgPool } from './db.js';
 import { makePush } from './push.js';
 
 const { DATABASE_URL, SECRET, PORT = '8787', TRUST_PROXY, PHONE_AUTH, VAPID_PUBLIC, VAPID_PRIVATE, VAPID_SUBJECT, ALLOWED_ORIGINS,
-  PUBLIC_URL, TG_BOT_NAME, TG_BOT_TOKEN, TG_SECRET, TG_API_BASE, VK_CLIENT_ID, YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET } = process.env;
+  PUBLIC_URL, TG_BOT_NAME, TG_BOT_TOKEN, TG_SECRET, TG_API_BASE, VK_CLIENT_ID, YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET, VIDEO_DIR } = process.env;
 if (!DATABASE_URL || !SECRET) { console.error('Нужны переменные DATABASE_URL и SECRET (32+ символов)'); process.exit(1); }
 const db = await pgPool(DATABASE_URL);
 const push = makePush({ publicKey: VAPID_PUBLIC, privateKey: VAPID_PRIVATE, subject: VAPID_SUBJECT || undefined });
@@ -22,7 +22,7 @@ const login = {
     yandex: YANDEX_CLIENT_ID && YANDEX_CLIENT_SECRET ? { clientId: YANDEX_CLIENT_ID, clientSecret: YANDEX_CLIENT_SECRET } : null,
   },
 };
-const app = createApp({ db, push, origins, login, appUrl: PUBLIC_URL || '', secret: SECRET, trustProxy: TRUST_PROXY === '1', phoneAuth: PHONE_AUTH === '1', log: (...a) => console.error(...a) });
+const app = createApp({ db, push, origins, login, appUrl: PUBLIC_URL || '', video: VIDEO_DIR ? { dir: VIDEO_DIR } : null, secret: SECRET, trustProxy: TRUST_PROXY === '1', phoneAuth: PHONE_AUTH === '1', log: (...a) => console.error(...a) });
 const server = http.createServer(app.handler);
 app.attachWs(server);
 server.listen(+PORT, () => console.log('forma-backend на порту ' + PORT));
