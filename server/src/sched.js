@@ -212,10 +212,25 @@ export function makeScheduler({ db, notify, log = () => {} }) {
     return sent;
   }
 
+  // Доступ Forma Плюс заканчивается через 2 дня или раньше: одно спокойное напоминание, без автосписания
+  async function plusEnds(now) {
+    const rows = (await db.query("SELECT user_id, until, src FROM grants WHERE product_id='*' AND until>$1::timestamptz AND until<$1::timestamptz + interval '2 days'", [now.toISOString()])).rows;
+    let sent = 0;
+    for (const r of rows) {
+      try {
+        const tz = await userTz(db, r.user_id); if (quietNow(tz, now)) continue;
+        const mark = await db.query("INSERT INTO push_sent(user_id, kind, key) VALUES($1, 'plus', $2) ON CONFLICT DO NOTHING RETURNING key", [r.user_id, new Date(r.until).toISOString().slice(0, 10)]); if (!mark.rows.length) continue;
+        const d = new Intl.DateTimeFormat('ru-RU', { timeZone: tz, day: 'numeric', month: 'long' }).format(new Date(r.until));
+        sent += await notify(r.user_id, { k: 'plus', title: 'Forma Плюс открыта до ' + d, body: r.src === 'trial' ? 'Само ничего не спишется. Понравилось? Продлите в Профиле.' : 'Продлить можно в Профиле.', tag: 'plus', url: './' });
+      } catch (e) { log('plus push', e && e.message); }
+    }
+    return sent;
+  }
+
   // Вызывается раз в несколько минут. Повторный вызов в тот же час ничего не дублирует.
   async function tick(now = new Date()) {
     const queue = await queued(now), week = await weekly(now), today = await reminders(now);
-    return { queue, week, today, weight: await weights(now), lost: await lost(now), online: await online(now) };
+    return { queue, week, today, weight: await weights(now), lost: await lost(now), online: await online(now), plus: await plusEnds(now) };
   }
   return { tick };
 }

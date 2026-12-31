@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { signToken, readToken } from './auth.js';
+import { eqList, eqOwn } from './studio.js';
 
 const GB = 1024 ** 3, MAX_FILE = 12 * GB, MAX_CHUNK = 16 * 1024 * 1024, KEEP_FREE = 3 * GB;
 const FILE = /^(v\.mp4|t\.mp4|p\.jpg|master\.m3u8|key|(1080|720|480)\/(index\.m3u8|s\d{4}\.ts))$/;
@@ -53,7 +54,7 @@ export function installVideo({ db, route, auth, bad, HttpError, lim, ip, secret,
     for (const r of rows) ex[r.ex_id] = exView(r);
     for (const r of les) {
       if (!cs.has(r.prod)) cs.set(r.prod, { id: r.prod, name: r.course, lessons: [] });
-      cs.get(r.prod).lessons.push({ id: r.id, name: r.title, desc: r.descr, sec: Math.round(r.dur), poster: poster(r) });
+      cs.get(r.prod).lessons.push({ id: r.id, name: r.title, desc: r.descr, sec: Math.round(r.dur), eqs: r.eqs, eqx: r.eqx, poster: poster(r) });
     }
     return { ex, courses: [...cs.values()], own: boss };
   });
@@ -131,7 +132,7 @@ export function installVideo({ db, route, auth, bad, HttpError, lim, ip, secret,
   // страница быстрой загрузки знает только название курса: находим его в студии или создаём черновик
   async function courseByName(uid, name) {
     const p = (await db.query("SELECT id FROM products WHERE type='course' AND lower(data->>'name')=lower($1) ORDER BY created_at LIMIT 1", [name])).rows[0]; if (p) return p.id;
-    const id = 'p' + crypto.randomBytes(7).toString('hex'), d = { name, pitch: '', long: '', gets: [], fit: [], nofit: [], need: [], price: 0, buy: '', mins: 30, lvl: 1, where: 'both', eqs: [], perWeek: 3, mus: [], goal: 'start', cover: '', gal: [], author: { name: '', bio: '', photo: '' }, faq: [], weeks: [], free: false };
+    const id = 'p' + crypto.randomBytes(7).toString('hex'), d = { name, pitch: '', long: '', gets: [], fit: [], nofit: [], need: [], price: 0, buy: '', mins: 30, lvl: 1, where: 'both', eqs: [], eqx: [], perWeek: 3, mus: [], goal: 'start', cover: '', gal: [], faq: [], weeks: [], free: false };
     await db.query("INSERT INTO products(id,owner_id,type,data) VALUES($1,$2,'course',$3::jsonb)", [id, uid, JSON.stringify(d)]); return id;
   }
 
@@ -145,10 +146,11 @@ export function installVideo({ db, route, auth, bad, HttpError, lim, ip, secret,
     const u = await coach(req), v = (await db.query('SELECT * FROM videos WHERE id=$1 AND coach_id=$2', [m[1], u.id])).rows[0]; if (!v) throw new HttpError(404, 'not_found');
     const f = fields({ kind: v.kind, exId: v.ex_id, prod: v.prod, title: body.title ?? v.title, desc: body.desc ?? v.descr, sort: body.sort ?? v.sort }, true);
     const free = v.kind === 'lesson' && typeof body.free === 'boolean' ? body.free : v.free;
+    const eqs = Array.isArray(body.eqs) ? eqList(body.eqs) : v.eqs, eqx = Array.isArray(body.eqx) ? eqOwn(body.eqx) : v.eqx;
     const pub = v.kind === 'ex' && typeof body.pub === 'boolean' ? body.pub : v.pub;
     await db.tx(async (t) => {
       if (v.kind === 'ex' && pub) await t.query("UPDATE videos SET pub=false WHERE kind='ex' AND ex_id=$1 AND id<>$2", [f.ex_id, v.id]);   // клиенты видят один ролик на упражнение
-      await t.query('UPDATE videos SET title=$2, descr=$3, sort=$4, pub=$5, free=$6 WHERE id=$1', [v.id, f.title, f.descr, f.sort, pub, free]);
+      await t.query('UPDATE videos SET title=$2, descr=$3, sort=$4, pub=$5, free=$6, eqs=$7::jsonb, eqx=$8::jsonb WHERE id=$1', [v.id, f.title, f.descr, f.sort, pub, free, JSON.stringify(eqs), JSON.stringify(eqx)]);
     });
     return { ok: true };
   });

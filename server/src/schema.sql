@@ -273,6 +273,8 @@ CREATE TABLE IF NOT EXISTS videos (
   ex_id      text NOT NULL DEFAULT '',        -- id упражнения из каталога
   prod       text NOT NULL DEFAULT '',        -- программа из студии: уроки и трейлер
   free       boolean NOT NULL DEFAULT false,  -- бесплатный урок для знакомства
+  eqs        jsonb NOT NULL DEFAULT '[]',     -- оборудование урока; пусто = как у всего курса
+  eqx        jsonb NOT NULL DEFAULT '[]',     -- своё, словами
   title      text NOT NULL DEFAULT '',
   descr      text NOT NULL DEFAULT '',
   sort       int  NOT NULL DEFAULT 0,
@@ -309,6 +311,10 @@ CREATE TABLE IF NOT EXISTS grants (
   PRIMARY KEY (product_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS grants_user ON grants(user_id);
+-- Forma Плюс: настройки владельца и кто уже пробовал бесплатно (телефон хранится только хешем, переживает удаление аккаунта)
+CREATE TABLE IF NOT EXISTS plus_cfg (id int PRIMARY KEY DEFAULT 1 CHECK (id=1), trial boolean NOT NULL DEFAULT false, price int NOT NULL DEFAULT 1490, buy text NOT NULL DEFAULT '');
+INSERT INTO plus_cfg(id) VALUES(1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS plus_trials (phone_hash text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
 
 -- владелец: видео и студия доступны только тому, кто вошёл по коду владельца (самый первый код). Другие тренеры их не видят.
 ALTER TABLE coach_codes ADD COLUMN IF NOT EXISTS owner boolean NOT NULL DEFAULT false;

@@ -552,6 +552,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       if (!(await t.query("SELECT 1 FROM links WHERE client_id=$1 AND status='active'", [to])).rows.length) await t.query("UPDATE links SET client_id=$2 WHERE client_id=$1 AND status='active'", [from, to]);
       else await t.query("UPDATE links SET status='revoked_by_client', ended_at=now() WHERE client_id=$1 AND status='active'", [from]);
       await t.query('UPDATE invites SET user_id=$2 WHERE user_id=$1', [from, to]);
+      await t.query('INSERT INTO grants(product_id,user_id,until,src,created_at) SELECT product_id,$2,until,src,created_at FROM grants WHERE user_id=$1 ON CONFLICT (product_id,user_id) DO NOTHING', [from, to]);   // открытые программы переезжают вместе с кабинетом
+      await t.query('DELETE FROM grants WHERE user_id=$1', [from]);
       await t.query('UPDATE user_devices SET user_id=$2 WHERE user_id=$1', [from, to]);
       await t.query('DELETE FROM sessions WHERE user_id=$1', [from]);
       await t.query('DELETE FROM weights WHERE user_id=$1', [from]);
@@ -859,7 +861,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
 
   // ---------- HTTP ----------
   const vid = installVideo({ db, route, auth, bad, HttpError, lim, ip, secret, video, log });
-  installStudio({ db, route, auth, bad, HttpError, vid, audit });
+  installStudio({ db, route, auth, bad, HttpError, vid, audit, secret });
   async function readBody(req) {
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new HttpError(413, 'body_too_large'); chunks.push(c); }
