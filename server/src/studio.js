@@ -91,6 +91,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
       const g = (await t.query("SELECT until FROM grants WHERE user_id=$1 AND product_id='*'", [u.id])).rows[0];
       if (g && (!g.until || new Date(g.until) > new Date())) throw new HttpError(409, 'already_active');
       if (!(await t.query('INSERT INTO plus_trials(phone_hash) VALUES($1) ON CONFLICT DO NOTHING RETURNING phone_hash', [phoneHash(ph)])).rows.length) throw new HttpError(409, 'trial_used');
+      await t.query("INSERT INTO sales(product_id,user_id,amount,src) VALUES('*',$1,0,'trial')", [u.id]);
       return (await t.query("INSERT INTO grants(product_id,user_id,until,src) VALUES('*',$1, now() + make_interval(days => $2::int),'trial') ON CONFLICT (product_id,user_id) DO UPDATE SET until=EXCLUDED.until, src='trial' RETURNING until", [u.id, TRIAL_DAYS])).rows[0].until;
     });
     await audit(u.id, 'plus.trial', null, {}); return { until: new Date(until).getTime() };
@@ -147,6 +148,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
       const days = body.days ? int(body.days, 1, 3650, 30) : null;
       await db.query("INSERT INTO grants(product_id,user_id,until,src) VALUES($1,$2, CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(days => $3::int) END,'hand') ON CONFLICT (product_id,user_id) DO UPDATE SET until=EXCLUDED.until, src='hand'", [p.id, id, days]);
     }
+    if (body.on !== false && int(body.amount, 0, 999999, 0) > 0) await db.query("INSERT INTO sales(product_id,user_id,amount,src) VALUES($1,$2,$3,'hand')", [p.id, id, int(body.amount, 0, 999999, 0)]);
     await audit(u.id, 'studio.grant', id, { id: p.id, on: body.on !== false }); return { ok: true };
   });
 

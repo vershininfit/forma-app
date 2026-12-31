@@ -14,7 +14,7 @@ var SHARE=(function(){
  function net(){return typeof NET!=="undefined"&&NET.on()}
  function iso(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
  function appUrl(){return location.origin+location.pathname.replace(/index\.html$/,"")}
- function codeFrom(t){t=String(t||"").trim();var m=t.match(/[?&]k=([A-Za-z0-9]{10})(?![A-Za-z0-9])/);if(m)return m[1].toUpperCase();return /^[A-HJ-NP-Z2-9]{10}$/i.test(t)?t.toUpperCase():""}
+ function codeFrom(t){t=String(t||"").trim();var gm=t.match(/[?&]g=(G[A-Za-z0-9]{11})(?![A-Za-z0-9])/i);if(gm)return gm[1].toUpperCase();if(/^G[A-HJ-NP-Z2-9]{11}$/i.test(t))return t.toUpperCase();var m=t.match(/[?&]k=([A-Za-z0-9]{10})(?![A-Za-z0-9])/);if(m)return m[1].toUpperCase();return /^[A-HJ-NP-Z2-9]{10}$/i.test(t)?t.toUpperCase():""}
  function plural(n,a){var m=n%10,h=n%100;return n+" "+(m===1&&h!==11?a[0]:m>=2&&m<=4&&(h<12||h>14)?a[1]:a[2])}
 
  /* ---------- оформление ---------- */
@@ -102,7 +102,31 @@ var SHARE=(function(){
  function dropQuery(){try{history.replaceState(null,"",location.pathname)}catch(e){}}
  function leave(){dropQuery();close();if(FS.get("ob")===1){try{show("home")}catch(e){}}else{try{landOpen()}catch(e){}}
   try{NET.init(HK())}catch(e){}}
+ /* ссылка-подарок: одна программа одному человеку, без анкеты и без доступа тренера к данным */
+ function base(){return String(ls("fnet.api")||"").replace(/\/+$/,"")}
+ function gift(code){
+  JK=code;try{landClose(true)}catch(e){}
+  open("join",'<div class="cap">Forma</div><h2>Открываем подарок…</h2>');
+  NET.raw("GET","/v1/gift/"+code,null,true).then(function(g){
+   if(g.state!=="open"&&g.state!=="used"){giftEnd("Срок ссылки вышел","Попросите прислать новую.");return}
+   var size=g.type==="gym"?plural(g.n,["тренировка","тренировки","тренировок"]):g.type==="course"?plural(g.n,["видеоурок","видеоурока","видеоуроков"]):"Все программы и курсы";
+   open("join",'<div class="cap">Подарок в Forma</div><h2>Вам открыли «'+esc(g.name)+'»</h2>'+(g.cover?'<img src="'+esc(base()+g.cover)+'" alt="" style="display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:22px;margin:16px 0 0;background:#E7DED3">':"")+
+    '<div class="card"><b>'+esc(size)+'</b><small>'+esc(g.pitch||"")+'</small></div><p>'+(g.days?"Доступ на "+plural(g.days,["день","дня","дней"])+", платить не нужно.":"Доступ навсегда, платить не нужно.")+'</p>'+
+    '<button class="btn go" id="shGo">Забрать подарок</button><div class="err" id="shErr" role="alert"></div><div class="fine">Нажимая «Забрать подарок», вы соглашаетесь на обработку данных о ваших занятиях в Forma. Forma не заменяет врача.</div><button class="lnk" id="shX">Не сейчас</button>');
+   on("#shX",leave);on("#shGo",function(){var b=$("#shGo");b.disabled=true;b.textContent="Открываем…";err("");NET.use(HK());
+    NET.raw("POST","/v1/gift/"+code+"/claim",{}).then(function(r){taken(g,r.id)},function(e){var c=e&&e.message;
+     if(c==="gift_used"){giftEnd("Подарок уже забрали","Эта ссылка работает один раз. Если забирали вы, войдите в свой кабинет.",1);return}
+     b.disabled=false;b.textContent="Забрать подарок";err(c==="own_gift"?"Это ваша ссылка. Отправьте её человеку.":c==="gift_late"?"Срок ссылки вышел. Попросите новую.":"Не получилось. Проверьте интернет и попробуйте ещё раз.")})})
+  },function(e){giftEnd(e&&e.status===404?"Ссылка не работает":"Нет связи",e&&e.status===404?"Попросите прислать новую.":"Проверьте интернет и попробуйте ещё раз.")})}
+ function giftEnd(t,p,s){open("join",'<div class="cap">Forma</div><h2>'+t+'</h2><p>'+p+'</p>'+(s?'<button class="btn" id="shS">Войти</button>':"")+'<button class="lnk" id="shX">Перейти в приложение</button>');on("#shS",function(){signin("gift")});on("#shX",leave)}
+ function taken(g,id){
+  var P=obj(FS.get("profile"));if(!P.created){P.created=iso();FS.set("profile",P)}FS.set("ob",1);dropQuery();
+  ls("forma.vgift",id);ls("forma.vshop",String(Date.now()));build();
+  var go=function(){close();setTimeout(function(){show("work");NET.init(HK())},60)};
+  open("join",'<div class="cap">Готово</div><h2>«'+esc(g.name)+'» у вас</h2><p>'+(g.type==="plus"?"Все программы открыты во вкладке «Тренировки».":"Ждёт вас во вкладке «Тренировки».")+' Войдите, чтобы подарок не потерялся и открывался на любом телефоне.</p><button class="btn go" id="shS">Войти и сохранить</button><button class="btn sec" id="shX">Сразу к тренировкам</button>');
+  on("#shX",go);NET.api("methods").then(function(m){if(m.phone){var b=$("#shS");if(b)b.remove()}},function(){});on("#shS",function(){signin("after")})}
  function join(code){
+  if(code.length===12){gift(code);return}
   JK=code;try{landClose(true)}catch(e){}
   open("join",'<div class="cap">Forma</div><h2>Открываем вашу программу…</h2>');
   NET.raw("GET","/v1/join/"+code,null,true).then(preview,function(e){
@@ -147,7 +171,7 @@ var SHARE=(function(){
  /* ---------- вход: чтобы вернуться в свой кабинет с любого телефона ---------- */
  function signin(from){
   if(!net())return;var sheet=false;   /* вход: всегда во весь экран, по центру */
-  var cancel=function(){if(from==="join"){join(JK)}else close()};
+  var cancel=function(){if(from==="join"||from==="gift"){join(JK)}else{close();if(ls("forma.vgift"))try{show("work");NET.init(HK())}catch(e){}}};
   open("sign",'<div class="cap">Вход</div><h2>Загружаем…</h2>',sheet);
   NET.api("methods").then(function(m){
    if(CUR_KIND!=="sign")return;
@@ -223,5 +247,5 @@ var SHARE=(function(){
  setInterval(function(){try{maybeAsk()}catch(e){}},2500);
 
  return {invite:invite,join:join,signin:signin,oauthDone:oauthDone,syncInvites:syncInvites,profileForm:profileForm,codeFrom:codeFrom,
-  pending:function(){try{var k=new URLSearchParams(location.search).get("k");return k?codeFrom("?k="+k):""}catch(e){return ""}}};
+  pending:function(){try{var k=new URLSearchParams(location.search).get("k");return k?codeFrom("?k="+k):codeFrom(location.search)}catch(e){return ""}}};
 })();

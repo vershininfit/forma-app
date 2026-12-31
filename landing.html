@@ -712,7 +712,7 @@ function rebuild(){if(!EMB)return;var tk=S.tk=(S.tk||0)+1,wl=$('#wl');if(wl)wl.s
 function go(start){if(!Q.ok)return;if(!EMB){location.replace('./');return}S.busy=1;S.step=4;render();
  ask('lq-go',{q:qOut(start)},function(m){S.busy=0;if(m&&m.err){S.step=3;render();err('goEr',m.err==='timeout'?'Приложение не ответило. Попробуйте ещё раз':'Не удалось сохранить. Попробуйте ещё раз')}},15000)}
 function codeGo(){var v=($('#lcIn').value||'').trim();if(!v){err('lcEr','Вставьте код');return}
- if(/[?&]k=[A-Za-z0-9]{10}/.test(v)||/^[A-HJ-NP-Z2-9]{10}$/i.test(v)){tx({t:'lq-pk',txt:v});return}
+ if(/[?&]k=[A-Za-z0-9]{10}/.test(v)||/[?&]g=G[A-Za-z0-9]{11}/i.test(v)||/^[A-HJ-NP-Z2-9]{10}$/i.test(v)){tx({t:'lq-pk',txt:v});return}
  if(/FORMA[12]:/.test(v)){if(!EMB){err('lcEr','Откройте приложение, чтобы добавить программу');return}err('lcEr','');S.busy=1;
   ask('lq-pk',{txt:v},function(m){S.busy=0;if(m.ok){Q.pk={n:m.n||'Программа тренера',b:m.b||''};render()}else err('lcEr',m.err==='timeout'?'Приложение не ответило. Попробуйте ещё раз':m.msg||'Не нашли код программы. Скопируйте сообщение целиком')});return}
  var c=v.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length<4||c.length>12){err('lcEr','Код связи: от 4 до 12 букв и цифр. Программу вставьте сообщением целиком');return}Q.code=c;render()}

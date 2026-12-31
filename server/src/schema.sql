@@ -319,3 +319,36 @@ CREATE TABLE IF NOT EXISTS plus_trials (phone_hash text PRIMARY KEY, created_at 
 -- владелец: видео и студия доступны только тому, кто вошёл по коду владельца (самый первый код). Другие тренеры их не видят.
 ALTER TABLE coach_codes ADD COLUMN IF NOT EXISTS owner boolean NOT NULL DEFAULT false;
 UPDATE coach_codes SET owner=true WHERE id=(SELECT min(id) FROM coach_codes) AND NOT EXISTS (SELECT 1 FROM coach_codes WHERE owner);
+
+-- CRM: события витрины (одно в день на человека), продажи, заметки владельца, ссылки-подарки
+CREATE TABLE IF NOT EXISTS shop_ev (
+  product_id text NOT NULL,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  k          text NOT NULL,                  -- open, trailer, try, buy (нажал «Купить»), done (урок или тренировка до конца)
+  ref        text NOT NULL DEFAULT '',
+  d          date NOT NULL,
+  PRIMARY KEY (product_id, user_id, k, ref, d)
+);
+CREATE INDEX IF NOT EXISTS shop_ev_d ON shop_ev(d, k);
+CREATE TABLE IF NOT EXISTS sales (
+  id         bigserial PRIMARY KEY,
+  product_id text NOT NULL,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount     int  NOT NULL DEFAULT 0,        -- рубли; 0 = подарок или пробный период
+  src        text NOT NULL,                  -- hand, gift, trial, pay
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS crm_notes (user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, note text NOT NULL DEFAULT '', next_at date, next_text text NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS gifts (
+  code       text PRIMARY KEY,
+  product_id text NOT NULL,
+  owner_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label      text NOT NULL DEFAULT '',
+  days       int,                            -- пусто = навсегда
+  amount     int NOT NULL DEFAULT 0,
+  used_by    uuid REFERENCES users(id) ON DELETE SET NULL,
+  used_at    timestamptz,
+  revoked    boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
