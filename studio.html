@@ -62,7 +62,7 @@ async function enter(){app=!!net0();try{await load();draw("in");crLoad(1)}catch(
  S=[{v:e.code===401||e.code===403?"login":"off",m:why(e)}];draw()}}
 async function load(){const j=await api("GET","/v1/studio");LIST=j.list;TECH=j.tech;PLUS=j.plus}
 async function fresh(id){const p=await api("GET","/v1/studio/products/"+id),i=LIST.findIndex(x=>x.id===id);if(i<0)LIST.unshift(p);else LIST[i]=p;return p}
-const cat=fetch("index.html").then(r=>r.text()).then(t=>{let i=t.indexOf("var FCAT=["),j=t.indexOf("];",i);CAT=JSON.parse(t.slice(i+9,j+1)).map(e=>({id:String(e.id),n:e.n,c:e.c,pc:e.pc||[],k:e.n.toLowerCase().replace(/ё/g,"е")}));i=t.indexOf("window.FORMA_PROGRAMS=")+22;j=t.indexOf("</"+"script>",i);BI=JSON.parse(t.slice(i,j).replace(/;\s*$/,""));draw()}).catch(()=>say("Каталог упражнений не загрузился. Обновите страницу"));
+const cat=fetch("index.html").then(r=>r.text()).then(t=>{let i=t.indexOf("var FCAT=["),j=t.indexOf("];",i);CAT=JSON.parse(t.slice(i+9,j+1)).map(e=>({id:String(e.id),n:e.n,c:e.c,pc:e.pc||[],k:e.n.toLowerCase().replace(/ё/g,"е")}));i=t.indexOf("window.FORMA_PROGRAMS=")+22;j=t.indexOf("</"+"script>",i);BI=JSON.parse(t.slice(i,j).replace(/;\s*$/,""));if(PLUS)draw()}).catch(()=>say("Каталог упражнений не загрузился. Обновите страницу"));
 const exN=id=>(CAT.find(e=>e.id===id)||{}).n||"Упражнение "+id;
 /* на сервер уходят только поля карточки; мышцы считаем по каталогу, чтобы работал подбор в «Готовых» */
 function data(p){const d={};for(const k of ["name","pitch","long","gets","fit","nofit","need","price","buy","mins","lvl","where","eqs","eqx","perWeek","goal","cover","gal","faq","weeks","free","workouts"])d[k]=p[k];
