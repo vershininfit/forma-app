@@ -14,14 +14,14 @@ if (process.env.TEST_DATABASE_URL) {
   const { default: pg } = await import('pg'); const c = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await c.connect();
   await c.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public'); await c.end(); db = await pgPool(process.env.TEST_DATABASE_URL);
 } else db = await memDb();
-const tgSent = []; const oauthCalls = []; let oauthPhone = { vk: '+7 (912) 000-11-22', yandex: '+79120001122' };
+const tgSent = []; const oauthCalls = []; const oauthId = { vk: 111, yandex: '1001' }; let oauthPhone = { vk: '+7 (912) 000-11-22', yandex: '+79120001122' };
 async function fakeFetch(url, o = {}) {
   const u = String(url); const body = o.body ? Object.fromEntries(new URLSearchParams(o.body)) : {}; oauthCalls.push({ u, body, h: o.headers });
   const J = (x, st = 200) => ({ ok: st < 400, status: st, json: async () => x });
-  if (u === 'https://id.vk.com/oauth2/auth') return body.code === 'good' ? J({ access_token: 'vkt' }) : J({ error: 'invalid_grant' }, 400);
-  if (u === 'https://id.vk.com/oauth2/user_info') return J({ user: oauthPhone.vk === null ? {} : { phone: oauthPhone.vk } });
+  if (u === 'https://id.vk.ru/oauth2/auth') return body.code === 'good' ? J({ access_token: 'vkt' }) : J({ error: 'invalid_grant' }, 400);
+  if (u === 'https://id.vk.ru/oauth2/user_info') return J({ user: { user_id: oauthId.vk, first_name: 'Анна', ...(oauthPhone.vk === null ? {} : { phone: oauthPhone.vk }) } });
   if (u === 'https://oauth.yandex.ru/token') return body.code === 'good' ? J({ access_token: 'yat' }) : J({ error: 'bad' }, 400);
-  if (u.startsWith('https://login.yandex.ru/info')) return J(oauthPhone.yandex === null ? {} : { default_phone: { id: 1, number: oauthPhone.yandex } });
+  if (u.startsWith('https://login.yandex.ru/info')) return J({ id: oauthId.yandex, ...(oauthPhone.yandex === null ? {} : { default_phone: { id: 1, number: oauthPhone.yandex } }) });
   return J({}, 404);
 }
 let lastSms = null; const pushed = [];
@@ -423,22 +423,65 @@ r = await api('GET', '/v1/me/profile', r.b.token); assert.equal(r.b.profile.name
 r = await api('POST', '/v1/auth/tg/start', G2.token, { phone: '+79120001122' }); await tgMsg({ text: '/start ' + r.b.nonce });
 await db.query("UPDATE tg_logins SET expires_at = now() - interval '1 second' WHERE nonce=$1", [r.b.nonce]);
 assert.equal((await api('POST', '/v1/auth/tg/check', G2.token, { nonce: r.b.nonce })).s, 410); ok('просроченный вход через Telegram не проходит');
-// VK ID
-r = await api('POST', '/v1/auth/oauth/start', null, { provider: 'vk' }); assert.equal(r.s, 200);
-const vu = new URL(r.b.url); assert.equal(vu.origin + vu.pathname, 'https://id.vk.com/authorize'); assert.equal(vu.searchParams.get('client_id'), '777'); assert.equal(vu.searchParams.get('code_challenge_method'), 'S256'); assert.equal(vu.searchParams.get('scope'), 'phone'); assert.equal(vu.searchParams.get('redirect_uri'), 'https://appforma.test/');
-const VS = r.b.state;
-oauthCalls.length = 0; const Gv = await dev(43);
-r = await api('POST', '/v1/auth/oauth/finish', Gv.token, { state: VS, code: 'good', deviceId: 'vkdev' }); assert.equal(r.s, 200); assert.equal(r.b.phone, '+79120001122'); assert.equal(r.b.restored, true); assert.equal(r.b.hasProfile, true);
-const ex = oauthCalls.find((c) => c.u === 'https://id.vk.com/oauth2/auth').body; assert.equal(ex.code, 'good'); assert.equal(ex.device_id, 'vkdev'); assert.equal(ex.state, VS);
-assert.equal(crypto.createHash('sha256').update(ex.code_verifier).digest('base64url'), vu.searchParams.get('code_challenge')); ok('VK ID: код обменивается с PKCE-проверкой, номер входит в тот же аккаунт');
-assert.equal((await api('POST', '/v1/auth/oauth/finish', Gv.token, { state: VS, code: 'good' })).s, 410); ok('state одноразовый: повтор отклоняется');
-r = await api('POST', '/v1/auth/oauth/start', null, { provider: 'vk' }); r = await api('POST', '/v1/auth/oauth/finish', Gv.token, { state: r.b.state, code: 'wrong' }); assert.equal(r.s, 502); ok('VK ID: провайдер отказал — 502');
-oauthPhone.vk = null; r = await api('POST', '/v1/auth/oauth/start', null, { provider: 'vk' }); r = await api('POST', '/v1/auth/oauth/finish', Gv.token, { state: r.b.state, code: 'good' }); assert.equal(r.s, 422); assert.equal(r.b.error, 'no_phone'); oauthPhone.vk = '+7 (912) 000-11-22'; ok('провайдер не отдал номер: 422 no_phone');
-// Яндекс ID
-r = await api('POST', '/v1/auth/oauth/start', null, { provider: 'yandex' }); const yu = new URL(r.b.url); assert.equal(yu.origin + yu.pathname, 'https://oauth.yandex.ru/authorize'); assert.equal(yu.searchParams.get('scope'), 'login:default_phone');
-const Gy = await dev(44); oauthCalls.length = 0;
-r = await api('POST', '/v1/auth/oauth/finish', Gy.token, { state: r.b.state, code: 'good' }); assert.equal(r.s, 200); assert.equal(r.b.phone, '+79120001122'); assert.equal(r.b.userId, G.userId);
-assert.equal(oauthCalls.find((c) => c.u.startsWith('https://login.yandex.ru/info')).h.authorization, 'OAuth yat'); ok('Яндекс ID: номер из default_phone, вход в тот же аккаунт');
+// VK ID и Яндекс ID: вход завершает сервер, приложение забирает результат по ticket
+const raw = (path, o = {}) => fetch(base + path, { redirect: 'manual', ...o });
+const begin = async (provider, token, ck) => { const q = await raw('/v1/auth/oauth/start', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(ck ? { cookie: ck } : {}), 'user-agent': 'iPhone' }, body: JSON.stringify({ provider }) }); assert.equal(q.status, 200); const b = await q.json(); const u = new URL(b.url); return { ...b, u, state: u.searchParams.get('state'), ck: q.headers.get('set-cookie').split(';')[0], sc: q.headers.get('set-cookie') }; };
+const cb = (st, q = 'code=good&device_id=vkdev', ck = null) => raw('/v1/auth/cb?' + q + '&state=' + st, { headers: ck ? { cookie: ck } : {} });
+const chk = (token, ticket, x = {}) => api('POST', '/v1/auth/oauth/check', token, { ticket, ...x });
+const login = async (provider, token, x = {}) => { const g = await begin(provider, token); const c = await cb(g.state, undefined, g.ck); assert.equal(c.status, 302); return chk(token, g.ticket, x); };
+const Gv = await dev(43);
+let g = await begin('vk', Gv.token);
+assert.equal(g.u.origin + g.u.pathname, 'https://id.vk.ru/authorize'); assert.equal(g.u.searchParams.get('client_id'), '777'); assert.equal(g.u.searchParams.get('scope'), 'vkid.personal_info'); assert.equal(g.u.searchParams.get('redirect_uri'), 'https://appforma.test/v1/auth/cb');
+assert.match(g.sc, /HttpOnly; Secure; SameSite=Lax/); assert.equal(g.u.search.includes(g.ticket), false); ok('вход начинается: секрет приложения не попадает в адрес провайдера, cookie защищена');
+assert.equal((await chk(Gv.token, g.ticket)).b.status, 'wait'); assert.equal((await chk(Gv.token, 'Z'.repeat(43))).s, 410); ok('до подтверждения «ждём», чужой ticket отклоняется');
+oauthCalls.length = 0; r = await cb(g.state, undefined, g.ck); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), 'https://appforma.test/?login=1');
+const ex = oauthCalls.find((c) => c.u === 'https://id.vk.ru/oauth2/auth').body; assert.equal(ex.device_id, 'vkdev'); assert.equal(crypto.createHash('sha256').update(ex.code_verifier).digest('base64url'), g.u.searchParams.get('code_challenge')); ok('VK ID: обмен кода с PKCE-проверкой, человек возвращается в приложение');
+assert.equal((await cb(g.state, undefined, g.ck)).status, 200); assert.equal(oauthCalls.filter((c) => c.u === 'https://id.vk.ru/oauth2/auth').length, 1); ok('адрес возврата одноразовый');
+r = await chk(Gv.token, g.ticket, { deviceId: 'dev43'.padEnd(20, 'x'), consent: '2027-01' }); assert.equal(r.b.status, 'ok'); assert.equal(r.b.userId, G.userId); assert.equal(r.b.restored, true); assert.equal(r.b.hasProfile, true); ok('телефон из VK ID совпал: человек попадает в свой прежний кабинет');
+const again = await chk(Gv.token, g.ticket); assert.equal(again.b.userId, G.userId); ok('ответ потерялся: повторный запрос возвращает тот же кабинет');
+assert.equal((await db.query("SELECT count(*)::int AS n FROM consents WHERE user_id=$1 AND version='2027-01'", [G.userId])).rows[0].n, 1); ok('согласие записано: версия и время');
+r = await api('GET', '/v1/me/logins', again.b.token); assert.deepEqual([r.b.bound, r.b.vk, r.b.yandex], [true, true, false]);
+{ const d = await api('POST', '/v1/auth/device', null, { deviceId: 'dev43'.padEnd(20, 'x') }); assert.equal(d.b.userId, G.userId); ok('телефон запомнен: токен истёк, кабинет остаётся'); }
+// без телефона от провайдера
+oauthPhone.yandex = null; oauthId.yandex = '2002'; const Y1 = await dev(50);
+r = await login('yandex', Y1.token); assert.equal(r.b.status, 'ok'); assert.equal(r.b.userId, Y1.userId); assert.equal(r.b.bound, true); assert.equal(r.b.phone, null); ok('Яндекс ID без телефона: вход проходит, гостевой кабинет закрепляется за человеком');
+r = await api('PUT', '/v1/me/profile', r.b.token, { profile: PROF }); assert.equal(r.s, 200);
+const Y2 = await dev(51); r = await login('yandex', Y2.token, { returning: true }); assert.equal(r.b.userId, Y1.userId); assert.equal(r.b.restored, true); assert.equal(r.b.hasProfile, true); ok('новый телефон, тот же Яндекс: прежний кабинет');
+// вернувшийся выбрал не тот способ
+oauthPhone.vk = null; oauthId.vk = '3003'; const V1 = await dev(52); g = await begin('vk', V1.token); await cb(g.state, undefined, g.ck);
+r = await chk(V1.token, g.ticket, { returning: true }); assert.equal(r.b.status, 'new'); assert.equal((await db.query("SELECT count(*)::int AS n FROM identities WHERE subject='3003'")).rows[0].n, 0); ok('кабинета с этим способом нет: двойник не создаётся');
+r = await chk(V1.token, g.ticket, { returning: true, create: true }); assert.equal(r.b.status, 'ok'); assert.equal(r.b.userId, V1.userId); ok('«Начать новый кабинет» тем же подтверждением');
+// второй способ к тому же кабинету
+oauthId.vk = '4004'; const yTok = (await login('yandex', (await dev(53)).token)).b.token;
+r = await login('vk', yTok, { link: true }); assert.equal(r.b.status, 'ok'); assert.equal(r.b.userId, Y1.userId); r = await login('vk', (await dev(54)).token, { returning: true }); assert.equal(r.b.userId, Y1.userId); ok('второй способ входа привязан к тому же кабинету');
+oauthId.vk = '3003'; r = await login('vk', yTok, { link: true }); assert.equal(r.b.status, 'taken'); ok('чужой привязанный аккаунт к себе не добавить');
+assert.equal((await login('vk', (await dev(55)).token, { link: true })).s, 401); ok('добавить способ может только вошедший');
+// клиент подключился кодом тренера, потренировался и вошёл в прежний кабинет: у тренера один клиент, тренировки на месте
+{ const Cc = await dev(60); const cd = hashCode('Merge-Coach-1'); await db.query('INSERT INTO coach_codes(label,salt,hash) VALUES($1,$2,$3)', ['m', cd.salt, cd.hash]);
+  const cl = await api('POST', '/v1/coach/claim', Cc.token, { code: 'Merge-Coach-1', displayName: 'Т' }); assert.equal(cl.s, 200);
+  const M = await dev(61); await api('POST', '/v1/link', M.token, { code: cl.b.invite, consent: 'v1' }); await api('POST', '/v1/sync', M.token, { sessions: [{ id: 'm1', d: '2026-12-20', pct: 100, ex: [] }], weights: [{ d: '2026-12-20', v: 61 }] });
+  oauthId.yandex = '2002'; r = await login('yandex', M.token); assert.equal(r.b.userId, Y1.userId); assert.equal(r.b.restored, true);
+  const l = await api('GET', '/v1/coach/clients', cl.b.token); assert.equal(l.b.clients.length, 1); assert.equal(l.b.clients[0].id, Y1.userId); const d = await api('GET', '/v1/me/data', r.b.token); assert.equal(d.b.sessions.length, 1); assert.equal(d.b.weights.length, 1); ok('вход после кода тренера: один клиент у тренера, тренировки и вес переехали');
+  // исправленная тренировка
+  const fix = await api('POST', '/v1/sync', r.b.token, { sessions: [{ id: 'm1', d: '2026-12-20', pct: 80, ex: [] }] }); assert.deepEqual([fix.b.sessions, fix.b.updated], [0, 1]); assert.equal((await api('GET', '/v1/me/data', r.b.token)).b.sessions[0].pct, 80);
+  assert.equal((await api('POST', '/v1/sync', r.b.token, { sessions: [{ id: 'm1', d: '2026-12-20', pct: 80, ex: [] }] })).b.updated, 0); ok('исправленная тренировка обновляется на сервере, одинаковая не трогается');
+  // тренер без входа не теряет кабинет
+  const q = await login('yandex', cl.b.token); assert.equal(q.b.status, 'taken'); assert.equal((await api('GET', '/v1/me', cl.b.token)).b.role, 'coach'); ok('тренер не теряет свой кабинет, если аккаунт занят другим');
+  oauthId.yandex = '9009'; const co = await login('yandex', cl.b.token); assert.equal(co.b.role, 'coach'); assert.equal(co.b.userId, Cc.userId); ok('тренер закрепляет свой кабинет входом'); oauthId.yandex = '2002'; }
+// вход открылся в другом окне (iPhone: Safari вместо значка) или по чужой ссылке
+g = await begin('yandex', (await dev(56)).token); r = await cb(g.state); assert.equal(r.status, 200); let htm = await r.text(); assert.match(htm, /Это вы входите/); assert.match(htm, /iPhone/); assert.equal(/<script/i.test(htm), false); assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
+assert.equal((await chk(null, g.ticket)).b.status, 'wait'); ok('другое окно: без «Да, войти» вход не открывается');
+const form = (k) => raw('/v1/auth/cb', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ state: g.state, key: k }) });
+await form('bad'); assert.equal((await chk(null, g.ticket)).b.status, 'wait'); assert.match(await (await form(htm.match(/name="key" value="([^"]+)"/)[1])).text(), /Готово/); assert.equal((await chk(null, g.ticket)).b.userId, Y1.userId); ok('после «Да, войти» приложение само получает кабинет');
+// отказ, сбой, просрочка
+g = await begin('yandex', null); await cb(g.state, 'error=access_denied', g.ck); assert.equal((await chk(null, g.ticket)).b.status, 'denied');
+g = await begin('vk', null); r = await cb(g.state, 'code=wrong', g.ck); assert.equal(r.status, 302); assert.equal((await chk(null, g.ticket)).b.status, 'error'); ok('отказ и сбой провайдера: приложение узнаёт об этом сразу');
+g = await begin('vk', null); await db.query("UPDATE oauth_logins SET expires_at=now() - interval '1 second' WHERE state=$1", [g.state]); assert.equal((await cb(g.state, undefined, g.ck)).status, 200); assert.equal((await chk(null, g.ticket)).s, 410); assert.equal((await cb('x')).status, 200); ok('просроченный вход не проходит');
+// выход
+{ const D = 'dev70'.padEnd(20, 'x'); const a1 = (await login('yandex', null, { deviceId: D })).b, a2 = (await login('yandex', null)).b;
+  assert.equal((await api('POST', '/v1/auth/logout', a1.token, { deviceId: D })).s, 200); assert.notEqual((await api('POST', '/v1/auth/device', null, { deviceId: D })).b.userId, Y1.userId); assert.equal((await api('GET', '/v1/me', a2.token)).s, 200); ok('выход на одном телефоне не трогает другие');
+  await api('POST', '/v1/auth/logout', a2.token, { all: true }); assert.equal((await api('GET', '/v1/me', a1.token)).s, 401); assert.equal((await api('GET', '/v1/me', a2.token)).s, 401); assert.equal((await api('POST', '/v1/auth/device', null, { deviceId: 'dev50'.padEnd(20, 'x'), only: true })).s, 404);
+  const a3 = (await login('yandex', null)).b; assert.equal(a3.userId, Y1.userId); assert.equal((await api('GET', '/v1/me', a3.token)).s, 200); assert.equal((await api('GET', '/v1/me', (await api('GET', '/v1/me', a3.token)).b.token)).s, 200); ok('«Выйти везде» закрывает все входы, новый вход работает'); }
 assert.equal((await api('POST', '/v1/auth/oauth/start', null, { provider: 'google' })).s, 400); ok('неизвестный провайдер отклоняется');
 // без настройки способы входа выключены
 const appOff = createApp({ db, secret: 'q'.repeat(40) }); const srvOff = http.createServer(appOff.handler); await new Promise((rs) => srvOff.listen(0, rs)); const bo = 'http://127.0.0.1:' + srvOff.address().port;

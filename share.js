@@ -33,13 +33,13 @@ var SHARE=(function(){
  "#shx .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}#shx .chip{border:1px solid #E6E6EA;background:#fff;color:#2A2A33;border-radius:999px;padding:10px 15px;font-size:14px}#shx .chip.on{background:#2A2A33;border-color:#2A2A33;color:#fff}"+
  "#shx input{box-sizing:border-box;width:100%;font-family:inherit;font-size:16px;color:#2A2A33;border:1px solid #E6E6EA;border-radius:14px;padding:13px 14px;background:#fff;margin:0 0 12px;-webkit-appearance:none;min-height:48px}"+
  "#shx label{display:block;font-size:13px;color:#8A8A93;margin:0 0 6px}#shx .two{display:flex;gap:10px}#shx .two>div{flex:1;min-width:0}"+
- "#shx.mid .in{min-height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center}#shx.mid h2{font-size:min(27px,6.6vw);white-space:nowrap}#shx.mid p{font-size:min(15px,3.5vw);white-space:nowrap}#shx.mid .fine{text-wrap:balance}#shx .ids{display:flex;justify-content:center;gap:26px;margin:26px 0 8px}#shx .id{display:flex;flex-direction:column;align-items:center;gap:10px;width:84px;padding:0;border:0;background:none;color:#6B6B75;font-size:13px;white-space:nowrap;text-decoration:none;cursor:pointer}#shx .id i{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:500;font-size:19px;box-shadow:0 10px 24px rgba(23,23,26,.16);transition:transform .2s}#shx .id svg{display:block;width:64px;height:64px}#shx .id:active i{transform:scale(.94)}#shx .id[disabled],#shx .id[aria-disabled]{opacity:.45}#shx .url{word-break:break-all;background:#F6F6F8;border-radius:14px;padding:13px 14px;font-size:14px;margin:0 0 4px;user-select:all;-webkit-user-select:all}"+
+ "#shx.mid .in{min-height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center}#shx.mid h2{font-size:min(27px,6.6vw);white-space:nowrap}#shx.mid p{font-size:min(15px,3.5vw);white-space:nowrap}#shx.mid .fine{text-wrap:balance}#shx .ids{display:flex;justify-content:center;gap:26px;margin:26px 0 8px}#shx .id{display:flex;flex-direction:column;align-items:center;gap:10px;width:84px;padding:0;border:0;background:none;color:#6B6B75;font-size:13px;white-space:nowrap;text-decoration:none;cursor:pointer}#shx .id i{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:500;font-size:19px;box-shadow:0 10px 24px rgba(23,23,26,.16);transition:transform .2s}#shx .id svg{display:block}#shx .agree{display:flex;align-items:center;justify-content:center;gap:4px;margin:14px -14px 0;color:#6B6B75;font-size:10.5px;white-space:nowrap}#shx .a{border:0;background:none;padding:0;font-size:inherit;color:inherit;text-decoration:underline}#shx .box{flex:none;width:32px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center}#shx .box b{width:18px;height:18px;box-sizing:border-box;border:1.5px solid #8E8E96;border-radius:5px;display:block}#shx .box.bad b{border-color:#B8321A}#shx .box[aria-checked=true] b{border-color:#2A2A33;background:#2A2A33 url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2012%2012%27%3E%3Cpath%20d=%27M2%206.2l2.6%202.6L10%203.4%27%20fill=%27none%27%20stroke=%27%23fff%27%20stroke-width=%271.8%27/%3E%3C/svg%3E) center/12px no-repeat}@media(max-width:389px){#shx .agree{margin:14px 0 0;font-size:12px;white-space:normal;text-align:left}}#shx .rows{text-align:left;padding:2px 16px;margin-top:14px}#shx .rw{display:flex;justify-content:space-between;align-items:center;min-height:48px;font-size:15px}#shx .rw em{font-style:normal;color:#6B6B75}#shx .rw .a{min-height:44px;font-size:15px}#shx .err.ok{color:#2E7D4F}#shx .btn.red{background:#B8321A}#shx.pol .in{height:100%;display:flex;flex-direction:column}#shx.pol iframe{flex:1;border:0;width:100%}#shx .id:active i{transform:scale(.94)}#shx .id[disabled],#shx .id[aria-disabled]{opacity:.45}#shx .url{word-break:break-all;background:#F6F6F8;border-radius:14px;padding:13px 14px;font-size:14px;margin:0 0 4px;user-select:all;-webkit-user-select:all}"+
  "#shx .qr{display:flex;justify-content:center;margin:10px 0}#shx .qr svg{width:min(72vw,300px);height:auto}"+
- "#shx .fine{font-size:12px;color:#9A9AA3;margin:10px 2px 0;text-align:center}#shx .err{color:#D6452B;font-size:14px;min-height:0;margin:8px 0 0}";
+ "#shx .fine{font-size:13px;color:#8A8A93;margin:10px 2px 18px;text-align:center}#shx .err{color:#D6452B;font-size:14px;min-height:0;margin:8px 0 0}";
  function css(){if(document.getElementById("shxcss"))return;var s=document.createElement("style");s.id="shxcss";s.textContent=CSS;document.head.appendChild(s)}
  function close(){clearTimeout(pollT);if(BOX){BOX.remove();BOX=null}CUR_KIND=""}
  function open(kind,html,sheet){css();clearTimeout(pollT);if(!BOX){BOX=document.createElement("div");BOX.id="shx";document.body.appendChild(BOX)}
-  BOX.className=sheet?"sheet":kind==="sign"?"mid":"";CUR_KIND=kind;BOX.innerHTML='<div class="in">'+html+'</div>';BOX.scrollTop=0;
+  BOX.className=sheet?"sheet":kind==="sign"?"mid":kind==="policy"?"pol":"";CUR_KIND=kind;BOX.innerHTML='<div class="in">'+html+'</div>';BOX.scrollTop=0;
   BOX.onclick=function(e){if(sheet&&e.target===BOX)close()};return BOX}
  function $(s){return BOX&&BOX.querySelector(s)}
  function on(s,fn){var e=$(s);if(e)e.onclick=fn}
@@ -144,53 +144,105 @@ var SHARE=(function(){
    try{console.warn("join",c)}catch(x){}
    fail(c==="link_used"?"Эту ссылку уже открывали 3 раза. Попросите тренера прислать новую.":c==="link_expired"?"Срок ссылки вышел. Попросите тренера прислать новую.":c==="coach_cannot_join"?"Это телефон тренера: ссылку открывает клиент на своём телефоне.":c==="code_not_found"?"Ссылка больше не работает.":"Не получилось. Проверьте интернет и попробуйте ещё раз.")})}
 
- /* ---------- вход: чтобы вернуться в свой кабинет с любого телефона ---------- */
- function signin(from){
-  if(!net())return;var sheet=false;   /* вход: всегда во весь экран, по центру */
-  var cancel=function(){if(from==="join"){join(JK)}else close()};
-  open("sign",'<div class="cap">Вход</div><h2>Загружаем…</h2>',sheet);
+ /* ---------- вход: Яндекс ID, VK ID (Telegram, если включён). Кабинет один, способы входа — ключи к нему ---------- */
+ var CONSENT_V="2027-01",AGR=false,PN={yandex:"Яндекс ID",vk:"VK ID"};
+ var IC={yandex:'<svg style="width:16.7px;height:22px" viewBox="0 0 536 707" aria-hidden="true"><path fill="#fff" d="M0 707 160 431Q91 413 47.5 362Q4 311 4 225Q4 163 23.5 120.5Q43 78 78 51Q113 24 162 12Q211 0 269 0H536V707H430V450H265L121 707ZM430 355V97H265Q213 97 179 110.5Q145 124 127.5 152Q110 180 110 224Q110 277 135 305.5Q160 334 200.5 344.5Q241 355 287 355Z"/></svg>',vk:'<svg style="width:35.2px;height:22px" viewBox="6 8.5 12 7.5" aria-hidden="true"><path fill="#fff" d="M12.6095 16C8.55576 16 6.09636 13.1823 6 8.5H8.05309C8.1171 11.9395 9.67903 13.397 10.8764 13.6967V8.5H12.8439V11.4683C13.9988 11.3401 15.2076 9.98991 15.614 8.5H17.5505C17.2406 10.3321 15.9246 11.6823 14.9948 12.2392C15.9253 12.6895 17.4225 13.8682 18 16H15.8714C15.4219 14.5749 14.321 13.4712 12.8446 13.3213V16H12.6095Z"/></svg>',tg:'<svg style="width:26.6px;height:22px" viewBox="4.54 7.22 13.04 10.8" aria-hidden="true"><path fill="#fff" d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>'};
+ var TX={after:["Сохраните свой кабинет","Тренировки вернутся на любом телефоне.","Позже"],landing:["С возвращением","Тренировки и программа ждут вас.","Назад"],join:["Войдите в свой кабинет","Программа тренера откроется в нём.","Назад"],
+  add:["Ещё один способ входа","Кабинет останется тем же.","Назад"],out:["Войдите снова","Ваш вход был закрыт, данные на месте.","Позже"],profile:["Вход в кабинет","Тренировки вернутся на любом телефоне.","Назад"]};
+ function tx(f){return TX[f]||TX.profile}
+ function back(from){if(from==="join")join(JK);else if(from==="add")account();else close()}
+ function head(t,p,cap){return '<div class="cap">'+(cap||"Вход в Forma")+'</div><h2>'+t+'</h2>'+(p?'<p>'+p+'</p>':"")}
+ function msg(from,t,p,btn,fn){open("sign",head(t,p)+'<button class="btn" id="shG">'+btn+'</button><button class="lnk" id="shX">'+tx(from)[2]+'</button>');on("#shG",fn);on("#shX",function(){NET.oaDrop();back(from)})}
+ function signin(from,note){
+  if(!net())return;NET.use(HK());
+  open("sign",head("Загружаем…"));
   NET.api("methods").then(function(m){
    if(CUR_KIND!=="sign")return;
-   var head='<div class="cap">Вход в Forma</div><h2>'+(from==="after"?"Сохраните свой кабинет":from==="join"?"Войдите в свой кабинет":m.phone?"Кабинет сохранён":"Вход с любого телефона")+'</h2>';
-   if(m.phone&&from!=="join"){open("sign",head+'<p>Вы вошли по номеру +'+esc(String(m.phone).replace(/\D/g,""))+'. На новом телефоне войдите тем же способом, и тренировки вернутся.</p><button class="btn" id="shX">Хорошо</button>',sheet);on("#shX",close);return}
-   if(!m.telegram&&!m.vk&&!m.yandex){open("sign",head+'<p>Вход через Telegram, Яндекс и VK пока не включён. Сделайте резервную копию в «Профиле».</p><button class="btn" id="shX">Закрыть</button>',sheet);on("#shX",cancel);return}
-   open("sign",head+'<p>'+(from==="landing"||from==="join"?"Тренировки и программа вернутся на этот телефон.":"Тренировки сохранятся и вернутся на любом телефоне.")+'</p>'+
-    '<div class="ids">'+
-    (m.telegram?'<a class="id" id="shTg" target="_blank" rel="noopener" aria-disabled="true" aria-label="Войти через Telegram"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11.5" fill="#fff"/><path fill="#2AABEE" d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg></i>Telegram</a>':"")+
-    (m.yandex?'<button class="id" data-pr="yandex" aria-label="Войти с Яндекс ID"><i style="background:#FC3F1D">Я</i>Яндекс ID</button>':"")+
-    (m.vk?'<button class="id" data-pr="vk" aria-label="Войти с VK ID"><i style="background:#0077FF"><svg viewBox="3 3 18 18" aria-hidden="true" style="width:40px;height:40px"><path fill="#fff" d="M12.6095 16C8.55576 16 6.09636 13.1823 6 8.5H8.05309C8.1171 11.9395 9.67903 13.397 10.8764 13.6967V8.5H12.8439V11.4683C13.9988 11.3401 15.2076 9.98991 15.614 8.5H17.5505C17.2406 10.3321 15.9246 11.6823 14.9948 12.2392C15.9253 12.6895 17.4225 13.8682 18 16H15.8714C15.4219 14.5749 14.321 13.4712 12.8446 13.3213V16H12.6095Z"/></svg></i>VK ID</button>':"")+'</div>'+
-    '<div class="err" id="shErr" role="alert"></div><div class="fine">Продолжая, вы соглашаетесь на хранение номера и тренировок на сервере Forma.</div><button class="lnk" id="shX">'+(from==="after"?"Позже":"Назад")+'</button>',sheet);
-   on("#shX",cancel);
-   /* ссылку на бота берём заранее, чтобы Telegram открывался с первого нажатия */
-   if(m.telegram){var a=$("#shTg"),nonce="";
-    var get=function(){return NET.api("tg-start",{}).then(function(r){if(CUR_KIND!=="sign"||!a.isConnected)return;nonce=r.nonce;a.href=r.url;a.removeAttribute("aria-disabled")},function(){err("Telegram сейчас недоступен. Нажмите ещё раз")})};
-    a.onclick=function(){if(!nonce){get();return}
+   if(m.acc&&(from==="profile"||from==="after")){account();return}
+   if(m.out&&from==="profile")from="out";
+   if(!m.telegram&&!m.vk&&!m.yandex){open("sign",head("Вход ещё не включён","Сделайте копию данных в «Профиле».")+'<button class="btn" id="shX">Закрыть</button>');on("#shX",function(){back(from)});return}
+   var T=tx(from);
+   open("sign",head(T[0],T[1])+'<div class="ids">'+
+    (m.yandex?'<button class="id" data-pr="yandex" aria-label="Войти с Яндекс ID"><i style="background:#FC3F1D">'+IC.yandex+'</i>Яндекс ID</button>':"")+
+    (m.vk?'<button class="id" data-pr="vk" aria-label="Войти с VK ID"><i style="background:#0077FF">'+IC.vk+'</i>VK ID</button>':"")+
+    (m.telegram&&from!=="add"?'<a class="id" id="shTg" target="_blank" rel="noopener" aria-disabled="true" aria-label="Войти через Telegram"><i style="background:#2AABEE">'+IC.tg+'</i>Telegram</a>':"")+'</div>'+
+    (from==="add"?"":'<div class="agree"><button class="box" id="shAg" role="checkbox" aria-checked="'+AGR+'" aria-label="Согласие с политикой конфиденциальности"><b></b></button><span>Продолжая, вы соглашаетесь с <button class="a" id="shPol">политикой конфиденциальности</button></span></div>')+
+    '<div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">'+T[2]+'</button>');
+   if(note)err(note);
+   on("#shX",function(){back(from)});
+   on("#shAg",function(){AGR=!AGR;this.setAttribute("aria-checked",AGR);this.classList.remove("bad");err("")});
+   on("#shPol",function(){open("policy",'<iframe title="Политика конфиденциальности" src="privacy.html"></iframe><button class="btn" id="shX">Назад</button>');on("#shX",function(){signin(from)})});
+   function agreed(){if(AGR||from==="add")return true;var b=$("#shAg");b.classList.add("bad");err("Отметьте согласие");return false}
+   if(m.telegram&&from!=="add"){var a=$("#shTg"),nonce="";
+    var get=function(){return NET.api("tg-start",{}).then(function(r){if(CUR_KIND!=="sign"||!a.isConnected)return;nonce=r.nonce;a.href=r.url;a.removeAttribute("aria-disabled")},function(){err("Telegram сейчас недоступен")})};
+    a.onclick=function(e){if(!agreed()){e.preventDefault();return}if(!nonce){get();return}
      setTimeout(function(){if(CUR_KIND!=="sign")return;
-      open("sign",head+'<p>В Telegram нажмите «Войти в Forma» и вернитесь сюда.</p><a class="btn" target="_blank" rel="noopener" href="'+esc(a.href)+'">Открыть Telegram ещё раз</a><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>',sheet);
-      on("#shX",cancel);poll(nonce,from,Date.now())},0)};
+      open("sign",head("Подтвердите вход","В Telegram нажмите «Войти в Forma» и вернитесь.")+'<a class="btn" target="_blank" rel="noopener" href="'+esc(a.href)+'">Открыть Telegram ещё раз</a><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
+      on("#shX",function(){signin(from)});poll(nonce,from,Date.now())},0)};
     get()}
-   [].forEach.call(BOX.querySelectorAll("[data-pr]"),function(b){b.onclick=function(){b.disabled=true;
-    NET.api("oauth-start",{provider:b.dataset.pr}).then(function(r){ls("fnet.si",JSON.stringify({from:from,code:JK,t:Date.now()}));location.href=r.url},function(){b.disabled=false;err("Не получилось. Попробуйте ещё раз")})}});
-  },function(){open("sign",'<h2>Нет связи</h2><p>Для входа нужен интернет.</p><button class="btn" id="shX">Закрыть</button>',sheet);on("#shX",cancel)})}
+   [].forEach.call(BOX.querySelectorAll("[data-pr]"),function(b){b.onclick=function(){if(!agreed())return;b.disabled=true;err("");
+    NET.api("oauth-start",{provider:b.dataset.pr,from:from,code:JK,consent:from==="add"?"":CONSENT_V}).then(function(r){waiting(from,b.dataset.pr,r.url);location.href=r.url},
+     function(e){b.disabled=false;err(e&&e.status===429?"Слишком много попыток. Повторите позже":e&&e.status?"Не получилось. Попробуйте ещё раз":"Нет интернета")})}});
+  },function(){open("sign",head("Нет связи","Тренироваться можно и без интернета.")+'<button class="btn" id="shR">Повторить</button><button class="lnk" id="shX">Закрыть</button>');on("#shR",function(){signin(from)});on("#shX",function(){back(from)})})}
+ /* человек ушёл подтверждать к провайдеру: ждём ответа сервера, в каком бы окне он ни подтвердил */
+ function waiting(from,pr,url){
+  open("sign",head("Подтвердите вход","Откроется "+(PN[pr]||"сервис")+", затем вернитесь сюда.")+(url?'<a class="btn" href="'+esc(url)+'">Открыть '+(PN[pr]||"")+' ещё раз</a>':"")+'<div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
+  on("#shX",function(){NET.oaDrop();signin(from)});
+  if(url){clearTimeout(oaT);oaT=setTimeout(function(){check(from,false)},2500)}else check(from,false)}   /* страница сейчас уйдёт к провайдеру: результат заберёт та, что откроется после */
+ function check(from,quiet){clearTimeout(pollT);clearTimeout(oaT);
+  var o=NET.oaGet();if(!o){if(!quiet&&CUR_KIND==="sign")signin(from,"Время входа вышло, начните ещё раз");return}
+  if(document.visibilityState==="hidden"){oaT=setTimeout(function(){check(from,quiet)},1000);return}
+  var next=function(){oaT=setTimeout(function(){check(from,quiet)},2000)};
+  if(!quiet&&CUR_KIND!=="sign")quiet=true;
+  NET.api("oauth-check").then(function(r){
+   if(r.status==="ok"||r.token){signed(r,from);return}
+   if(r.status==="new"){newCab(from);return}
+   if(r.status==="denied"){signin(from,"Вход отменён, можно выбрать другой способ");return}
+   if(r.status==="taken"){signin(from,"Этот аккаунт уже привязан к другому кабинету");return}
+   if(r.status==="error"){signin(from,"Не получилось войти. Попробуйте ещё раз");return}
+   next()},function(e){if(e&&e.status===410){if(!quiet)signin(from,"Время входа вышло, начните ещё раз");return}
+    if(!quiet)err(e&&e.status?"Не получилось проверить вход":"Нет интернета, ждём связь");next()})}
+ var oaT=0;addEventListener("pagehide",function(){clearTimeout(oaT)});addEventListener("pageshow",function(e){if(e.persisted&&CUR_KIND==="sign"){var o=NET.oaGet();if(o)check(o.from,false)}});
+ function newCab(from){
+  open("sign",head("Кабинета здесь нет","Возможно, вы входили другим способом.")+'<button class="btn" id="shG">Войти по-другому</button><button class="lnk" id="shN">Начать новый кабинет</button><div class="err" id="shErr" role="alert"></div>');
+  on("#shG",function(){NET.oaDrop();signin(from)});
+  on("#shN",function(){this.disabled=true;NET.api("oauth-check",{create:true}).then(function(r){if(r.token)signed(r,from);else signin(from)},function(){signin(from,"Не получилось. Попробуйте ещё раз")})})}
+ function resume(){if(!HK()){setTimeout(resume,60);return}   /* оболочка ещё собирается */
+  var o=NET.oaGet(),q=/[?&]login=1/.test(location.search);if(q)dropQuery();if(!o){if(q&&NET._state().acc)account("Вход выполнен");return}
+  JK=o.code||"";AGR=true;NET.use(HK());if(q)waiting(o.from,o.provider,"");else check(o.from,true)}
  function poll(nonce,from,t0){clearTimeout(pollT);pollT=setTimeout(function(){
   if(CUR_KIND!=="sign")return;
   NET.api("tg-check",{nonce:nonce}).then(function(r){if(CUR_KIND!=="sign")return;if(r.status==="ok")signed(r,from);else if(Date.now()-t0<600000)poll(nonce,from,t0)},
-   function(e){if(CUR_KIND!=="sign")return;if(e&&e.status===403){err("Номер в Telegram не совпал с введённым");return}if(e&&e.status===410){err("Время входа вышло. Начните заново");return}poll(nonce,from,t0)})},2000)}
+   function(e){if(CUR_KIND!=="sign")return;if(e&&e.status===403){err("Номер в Telegram не совпал с введённым");return}if(e&&e.status===409){signin(from,"Этот аккаунт уже привязан к другому кабинету");return}if(e&&e.status===410){err("Время входа вышло. Начните заново");return}poll(nonce,from,t0)})},2000)}
  function signed(j,from){
-  open("sign",'<div class="cap">Вход</div><h2>Возвращаем ваши тренировки…</h2>',false);
+  clearTimeout(oaT);if(from==="add"){account("Способ входа добавлен");return}
+  open("sign",head(j.restored?"Возвращаем тренировки…":"Сохраняем кабинет…"));
+  if(j.role==="coach"){var sy=obj(FS.get("sync"));sy.role="coach";sy.status="ok";FS.set("sync",sy);var pc=obj(FS.get("profile"));pc.coach={mode:"coach",code:"",name:""};if(!pc.created)pc.created=iso();if(!pc.name&&j.name)pc.name=j.name;FS.set("profile",pc)}
   NET.use(HK());NET.afterLogin(j).then(finish,finish);
   function finish(){
-   var P=obj(FS.get("profile"));
-   var go=function(){
-    if(from==="join"){join(JK);return}
-    if(FS.get("ob")!==1&&!obj(FS.get("profile")).created){close();try{landOpen()}catch(e){}return}   /* новый номер без истории: обычное начало */
-    var was=from;if(FS.get("ob")!==1)FS.set("ob",1);
-    try{landClose(true)}catch(e){}build();setTimeout(function(){show("home");NET.init(HK())},60);
-    open("sign",'<div class="cap">Готово</div><h2>Вы вошли</h2><p>Тренировки и программа теперь привязаны к вашему номеру.</p><button class="btn" id="shX">Продолжить</button>',false);on("#shX",close)};
-   go()}}
- /* возврат из Яндекс ID / VK ID, начатый из этого окна */
- function oauthDone(promise){var si=null;try{si=JSON.parse(ls("fnet.si")||"null")}catch(e){}if(!si||Date.now()-si.t>30*60000)return false;ls("fnet.si",null);JK=si.code||"";
-  promise.then(function(j){signed(j,si.from)},function(){signin(si.from);setTimeout(function(){err("Не получилось войти. Попробуйте ещё раз")},900)});return true}
+   if(from==="join"){join(JK);return}
+   var P=obj(FS.get("profile")),n=arr(FS.get("hist")).filter(function(h){return h&&h.pct!==0}).length;
+   if(FS.get("ob")!==1&&!P.created&&!n){close();NET.init(HK());if(from!=="onb")try{landOpen()}catch(e){}return}   /* новый кабинет без истории: обычное начало */
+   if(FS.get("ob")!==1){if(!P.created){P.created=iso();FS.set("profile",P)}FS.set("ob",1)}
+   try{landClose(true)}catch(e){}build();setTimeout(function(){show("home");try{warm("home")}catch(e){}NET.init(HK())},60);
+   var nm=String(P.name||"").trim().split(/\s+/)[0];
+   open("sign",head(j.restored?"С возвращением"+(nm?", "+esc(nm):""):"Кабинет сохранён",j.restored?(n?plural(n,["тренировка","тренировки","тренировок"])+" на месте.":"Ваш кабинет открыт."):"Тренировки вернутся на любом телефоне.","Готово")+'<button class="btn" id="shX">Продолжить</button>');on("#shX",close)}}
+ /* кабинет: способы входа, выход, удаление */
+ function account(note){
+  open("sign",head("Способы входа","","Кабинет")+'<div class="card rows" id="shW"></div><div class="err ok" id="shErr" role="status">'+esc(note||"")+'</div><button class="btn" id="shX">Готово</button><button class="lnk" id="shO">Выйти</button><button class="lnk" id="shD">Удалить кабинет</button>');
+  on("#shX",close);on("#shO",leaveAcc);on("#shD",dropAcc);
+  Promise.all([NET.api("logins"),NET.api("methods")]).then(function(r){var l=r[0],m=r[1],w=$("#shW");if(!w)return;
+   w.innerHTML=["yandex","vk"].filter(function(k){return l[k]||m[k]}).map(function(k){return '<div class="rw"><span>'+PN[k]+'</span>'+(l[k]?'<em>Подключён</em>':'<button class="a" data-add="'+k+'">Добавить</button>')+'</div>'}).join("")+(l.phone?'<div class="rw"><span>Телефон</span><em>'+esc(l.phone)+'</em></div>':"");
+   [].forEach.call(w.querySelectorAll("[data-add]"),function(b){b.onclick=function(){signin("add")}})},function(){var w=$("#shW");if(w)w.innerHTML='<div class="rw"><span>Нет связи с сервером</span></div>'})}
+ function leaveAcc(){
+  open("sign",head("Выйти из кабинета?","Тренировки сохранены на сервере.","Кабинет")+'<div class="fine">Дневник питания, замеры и фото останутся на этом телефоне и вернутся, когда вы войдёте снова.</div><button class="btn" id="shG">Выйти на этом телефоне</button><button class="btn sec" id="shA">Выйти на всех устройствах</button><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
+  var run=function(all,force){err("");[].forEach.call(BOX.querySelectorAll("button"),function(b){b.disabled=true});
+   NET.logout(all,force).then(gone,function(e){leaveAcc();err(e&&e.message==="unsent"?"Не все тренировки отправлены. Дождитесь интернета и повторите":e&&e.message==="nostash"?"На телефоне мало места: сначала сделайте копию в «Профиле»":"Нет связи. Повторите, когда появится интернет")})};
+  on("#shX",function(){account()});on("#shG",function(){run(false)});on("#shA",function(){run(true)})}
+ function dropAcc(){
+  open("sign",head("Удалить кабинет?","Вернуть данные будет нельзя.","Кабинет")+'<div class="fine">Тренировки, вес, программы, анкета и способы входа удалятся с сервера и с этого телефона. Тренер потеряет доступ.</div><button class="btn red" id="shG">Удалить навсегда</button><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
+  on("#shX",function(){account()});on("#shG",function(){var b=this;b.disabled=true;NET.dropAccount().then(gone,function(){b.disabled=false;err("Нет связи. Повторите позже")})})}
+ function gone(){close();build();setTimeout(function(){show("onb");try{landOpen()}catch(e){}NET.init(HK())},60)}
 
  /* ---------- после первой тренировки: мягко предложить заполнить данные ---------- */
  var GOAL=[["stroy","Подтянуть тело"],["force","Сила и выносливость"],["relief","Рельеф"],["start","Мягко начать"],["recover","Восстановиться"],["reg","Регулярность"]];
@@ -222,6 +274,6 @@ var SHARE=(function(){
   on("#shY",profileForm);on("#shX",close)}
  setInterval(function(){try{maybeAsk()}catch(e){}},2500);
 
- return {invite:invite,join:join,signin:signin,oauthDone:oauthDone,syncInvites:syncInvites,profileForm:profileForm,codeFrom:codeFrom,
+ return {invite:invite,join:join,signin:signin,resume:resume,account:account,syncInvites:syncInvites,profileForm:profileForm,codeFrom:codeFrom,
   pending:function(){try{var k=new URLSearchParams(location.search).get("k");return k?codeFrom("?k="+k):""}catch(e){return ""}}};
 })();
