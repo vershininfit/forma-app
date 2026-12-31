@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { signToken, readToken, checkCode, inviteCode, Limiter } from './auth.js';
 import { installLogin } from './login.js';
 import { installVideo } from './video.js';
+import { installStudio } from './studio.js';
 
 const TOKEN_TTL = 60 * 24 * 3600;        // 60 дней, обновляется при каждом заходе в /v1/me
 const MAX_BODY = 512 * 1024;
@@ -858,6 +859,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
 
   // ---------- HTTP ----------
   const vid = installVideo({ db, route, auth, bad, HttpError, lim, ip, secret, video, log });
+  installStudio({ db, route, auth, bad, HttpError, vid, audit });
   async function readBody(req) {
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new HttpError(413, 'body_too_large'); chunks.push(c); }

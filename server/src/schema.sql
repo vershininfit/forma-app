@@ -268,10 +268,11 @@ CREATE TABLE IF NOT EXISTS online_sessions (
 CREATE TABLE IF NOT EXISTS videos (
   id         uuid PRIMARY KEY,
   coach_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind       text NOT NULL CHECK (kind IN ('ex','lesson')),
+  kind       text NOT NULL CHECK (kind IN ('ex','lesson','trailer')),
   status     text NOT NULL DEFAULT 'up' CHECK (status IN ('up','wait','work','ready','error')),
   ex_id      text NOT NULL DEFAULT '',        -- id упражнения из каталога
-  course     text NOT NULL DEFAULT '',        -- название курса
+  prod       text NOT NULL DEFAULT '',        -- программа из студии: уроки и трейлер
+  free       boolean NOT NULL DEFAULT false,  -- бесплатный урок для знакомства
   title      text NOT NULL DEFAULT '',
   descr      text NOT NULL DEFAULT '',
   sort       int  NOT NULL DEFAULT 0,
@@ -284,6 +285,30 @@ CREATE TABLE IF NOT EXISTS videos (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS videos_kind ON videos(kind, status);
+CREATE INDEX IF NOT EXISTS videos_prod ON videos(prod);
+
+-- студия: курсы и программы владельца. st: me черновик, gift выбранным людям, sale в продаже. id tpl-* заменяет встроенную программу.
+CREATE TABLE IF NOT EXISTS products (
+  id         text PRIMARY KEY,
+  owner_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type       text NOT NULL CHECK (type IN ('course','gym')),
+  data       jsonb NOT NULL,
+  st         text NOT NULL DEFAULT 'me' CHECK (st IN ('me','gift','sale')),
+  rev        int NOT NULL DEFAULT 1,
+  sort       int NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- у кого какая программа открыта; product_id '*' оставлен для Forma Плюс, until пусто = навсегда
+CREATE TABLE IF NOT EXISTS grants (
+  product_id text NOT NULL,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  until      timestamptz,
+  src        text NOT NULL DEFAULT 'hand',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS grants_user ON grants(user_id);
 
 -- владелец: видео и студия доступны только тому, кто вошёл по коду владельца (самый первый код). Другие тренеры их не видят.
 ALTER TABLE coach_codes ADD COLUMN IF NOT EXISTS owner boolean NOT NULL DEFAULT false;
