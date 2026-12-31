@@ -33,13 +33,13 @@ var SHARE=(function(){
  "#shx .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}#shx .chip{border:1px solid #E6E6EA;background:#fff;color:#2A2A33;border-radius:999px;padding:10px 15px;font-size:14px}#shx .chip.on{background:#2A2A33;border-color:#2A2A33;color:#fff}"+
  "#shx input{box-sizing:border-box;width:100%;font-family:inherit;font-size:16px;color:#2A2A33;border:1px solid #E6E6EA;border-radius:14px;padding:13px 14px;background:#fff;margin:0 0 12px;-webkit-appearance:none;min-height:48px}"+
  "#shx label{display:block;font-size:13px;color:#8A8A93;margin:0 0 6px}#shx .two{display:flex;gap:10px}#shx .two>div{flex:1;min-width:0}"+
- "#shx .url{word-break:break-all;background:#F6F6F8;border-radius:14px;padding:13px 14px;font-size:14px;margin:0 0 4px;user-select:all;-webkit-user-select:all}"+
+ "#shx.mid .in{min-height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center}#shx.mid h2{font-size:min(27px,6.6vw);white-space:nowrap}#shx.mid p{text-wrap:balance}#shx .ids{display:flex;justify-content:center;gap:26px;margin:26px 0 8px}#shx .id{display:flex;flex-direction:column;align-items:center;gap:10px;width:84px;padding:0;border:0;background:none;color:#6B6B75;font-size:13px;white-space:nowrap;text-decoration:none;cursor:pointer}#shx .id i{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:500;font-size:19px;box-shadow:0 10px 24px rgba(23,23,26,.16);transition:transform .2s}#shx .id:active i{transform:scale(.94)}#shx .id[disabled],#shx .id[aria-disabled]{opacity:.45}#shx .url{word-break:break-all;background:#F6F6F8;border-radius:14px;padding:13px 14px;font-size:14px;margin:0 0 4px;user-select:all;-webkit-user-select:all}"+
  "#shx .qr{display:flex;justify-content:center;margin:10px 0}#shx .qr svg{width:min(72vw,300px);height:auto}"+
  "#shx .fine{font-size:12px;color:#9A9AA3;margin:10px 2px 0;text-align:center}#shx .err{color:#D6452B;font-size:14px;min-height:0;margin:8px 0 0}";
  function css(){if(document.getElementById("shxcss"))return;var s=document.createElement("style");s.id="shxcss";s.textContent=CSS;document.head.appendChild(s)}
  function close(){clearTimeout(pollT);if(BOX){BOX.remove();BOX=null}CUR_KIND=""}
  function open(kind,html,sheet){css();clearTimeout(pollT);if(!BOX){BOX=document.createElement("div");BOX.id="shx";document.body.appendChild(BOX)}
-  BOX.className=sheet?"sheet":"";CUR_KIND=kind;BOX.innerHTML='<div class="in">'+html+'</div>';BOX.scrollTop=0;
+  BOX.className=sheet?"sheet":kind==="sign"?"mid":"";CUR_KIND=kind;BOX.innerHTML='<div class="in">'+html+'</div>';BOX.scrollTop=0;
   BOX.onclick=function(e){if(sheet&&e.target===BOX)close()};return BOX}
  function $(s){return BOX&&BOX.querySelector(s)}
  function on(s,fn){var e=$(s);if(e)e.onclick=fn}
@@ -146,7 +146,7 @@ var SHARE=(function(){
 
  /* ---------- вход: чтобы вернуться в свой кабинет с любого телефона ---------- */
  function signin(from){
-  if(!net())return;var sheet=from==="profile"||from==="after";
+  if(!net())return;var sheet=false;   /* вход: всегда во весь экран, по центру */
   var cancel=function(){if(from==="join"){join(JK)}else close()};
   open("sign",'<div class="cap">Вход</div><h2>Загружаем…</h2>',sheet);
   NET.api("methods").then(function(m){
@@ -155,8 +155,10 @@ var SHARE=(function(){
    if(m.phone&&from!=="join"){open("sign",head+'<p>Вы вошли по номеру +'+esc(String(m.phone).replace(/\D/g,""))+'. На новом телефоне войдите тем же способом, и тренировки вернутся.</p><button class="btn" id="shX">Хорошо</button>',sheet);on("#shX",close);return}
    if(!m.telegram&&!m.vk&&!m.yandex){open("sign",head+'<p>Вход через Telegram, Яндекс и VK пока не включён. Сделайте резервную копию в «Профиле».</p><button class="btn" id="shX">Закрыть</button>',sheet);on("#shX",cancel);return}
    open("sign",head+'<p>'+(from==="landing"||from==="join"?"Тренировки и программа вернутся на этот телефон.":"История тренировок сохранится на сервере и вернётся на любом телефоне.")+'</p>'+
-    (m.yandex?'<button class="btn" data-pr="yandex">Войти с Яндекс ID</button>':"")+(m.vk?'<button class="btn sec" data-pr="vk">Войти с VK ID</button>':"")+
-    (m.telegram?'<a class="btn sec" id="shTg" target="_blank" rel="noopener" aria-disabled="true">Войти через Telegram</a>':"")+
+    '<div class="ids">'+
+    (m.telegram?'<a class="id" id="shTg" target="_blank" rel="noopener" aria-disabled="true" aria-label="Войти через Telegram"><i style="background:#2AABEE">TG</i>Telegram</a>':"")+
+    (m.yandex?'<button class="id" data-pr="yandex" aria-label="Войти с Яндекс ID"><i style="background:#FC3F1D">Я</i>Яндекс ID</button>':"")+
+    (m.vk?'<button class="id" data-pr="vk" aria-label="Войти с VK ID"><i style="background:#0077FF">VK</i>VK ID</button>':"")+'</div>'+
     '<div class="err" id="shErr" role="alert"></div><div class="fine">Продолжая, вы соглашаетесь на хранение номера и тренировок на сервере Forma.</div><button class="lnk" id="shX">'+(from==="after"?"Позже":"Назад")+'</button>',sheet);
    on("#shX",cancel);
    /* ссылку на бота берём заранее, чтобы Telegram открывался с первого нажатия */
@@ -175,7 +177,7 @@ var SHARE=(function(){
   NET.api("tg-check",{nonce:nonce}).then(function(r){if(CUR_KIND!=="sign")return;if(r.status==="ok")signed(r,from);else if(Date.now()-t0<600000)poll(nonce,from,t0)},
    function(e){if(CUR_KIND!=="sign")return;if(e&&e.status===403){err("Номер в Telegram не совпал с введённым");return}if(e&&e.status===410){err("Время входа вышло. Начните заново");return}poll(nonce,from,t0)})},2000)}
  function signed(j,from){
-  open("sign",'<div class="cap">Вход</div><h2>Возвращаем ваши тренировки…</h2>',from==="profile"||from==="after");
+  open("sign",'<div class="cap">Вход</div><h2>Возвращаем ваши тренировки…</h2>',false);
   NET.use(HK());NET.afterLogin(j).then(finish,finish);
   function finish(){
    var P=obj(FS.get("profile"));
@@ -184,7 +186,7 @@ var SHARE=(function(){
     if(FS.get("ob")!==1&&!obj(FS.get("profile")).created){close();try{landOpen()}catch(e){}return}   /* новый номер без истории: обычное начало */
     var was=from;if(FS.get("ob")!==1)FS.set("ob",1);
     try{landClose(true)}catch(e){}build();setTimeout(function(){show("home");NET.init(HK())},60);
-    open("sign",'<div class="cap">Готово</div><h2>Вы вошли</h2><p>Тренировки и программа теперь привязаны к вашему номеру.</p><button class="btn" id="shX">Продолжить</button>',was!=="landing");on("#shX",close)};
+    open("sign",'<div class="cap">Готово</div><h2>Вы вошли</h2><p>Тренировки и программа теперь привязаны к вашему номеру.</p><button class="btn" id="shX">Продолжить</button>',false);on("#shX",close)};
    go()}}
  /* возврат из Яндекс ID / VK ID, начатый из этого окна */
  function oauthDone(promise){var si=null;try{si=JSON.parse(ls("fnet.si")||"null")}catch(e){}if(!si||Date.now()-si.t>30*60000)return false;ls("fnet.si",null);JK=si.code||"";
