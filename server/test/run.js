@@ -34,7 +34,7 @@ await new Promise((r) => server.listen(0, r));
 const base = 'http://127.0.0.1:' + server.address().port;
 const CODE = 'Test-Coach-Code-1';
 const { salt, hash } = hashCode(CODE);
-await db.query('INSERT INTO coach_codes(label,salt,hash,max_uses) VALUES($1,$2,$3,2)', ['test', salt, hash]);
+await db.query('INSERT INTO coach_codes(label,salt,hash,max_uses,owner) VALUES($1,$2,$3,2,true)', ['test', salt, hash]);
 
 async function api(method, path, token, body) {
   const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -569,13 +569,15 @@ srv2.close(); app2.close();
     const q = async (method, p, tok, body, raw) => { const r = await fetch(B2 + p, { method, headers: { ...(raw ? {} : { 'content-type': 'application/json' }), ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: raw || (body ? JSON.stringify(body) : undefined) }); return { s: r.status, b: await r.json().catch(() => ({})) }; };
     const dev = async (d) => (await q('POST', '/v1/auth/device', null, { deviceId: d })).b.token;
     const ct = await dev('video-coach-device-000001'), kt = await dev('video-client-device-00001');
-    const cid = JSON.parse(Buffer.from(ct.split('.')[0], 'base64url')).sub; await db.query("UPDATE users SET role='coach' WHERE id=$1", [cid]);
+    const cid = JSON.parse(Buffer.from(ct.split('.')[0], 'base64url')).sub; await db.query("UPDATE users SET role='coach' WHERE id=$1", [cid]); await db.query("INSERT INTO coaches(user_id, code_id, invite_code) SELECT $1, min(id), 'VIDEOQA2' FROM coach_codes", [cid]);
     const put = async (tok, name, buf, meta) => { const u = await q('POST', '/v1/video/up', tok, { name, size: buf.length }); assert.equal(u.s, 200); const half = buf.length >> 1; let r = await q('PUT', '/v1/video/up/' + u.b.id + '?off=0', tok, null, buf.subarray(0, half)); assert.equal(r.b.off, half);
       assert.equal((await q('PUT', '/v1/video/up/' + u.b.id + '?off=0', tok, null, buf.subarray(0, 10))).s, 409); assert.equal((await q('POST', '/v1/video/up/' + u.b.id + '/done', tok, meta)).s, 409);
       const again = await q('POST', '/v1/video/up', tok, { name, size: buf.length }); assert.equal(again.b.id, u.b.id); assert.equal(again.b.off, half);
       r = await q('PUT', '/v1/video/up/' + u.b.id + '?off=' + half, tok, null, buf.subarray(half)); assert.equal(r.b.off, buf.length); assert.equal((await q('POST', '/v1/video/up/' + u.b.id + '/done', tok, meta)).s, 200); return u.b.id; };
     const wait = async (id) => { for (let i = 0; i < 240; i++) { const v = (await q('GET', '/v1/coach/video', ct)).b.list.find((x) => x.id === id); if (v.status === 'ready' || v.status === 'error') return v; await new Promise((r) => setTimeout(r, 250)); } throw new Error('обработка не закончилась'); };
     assert.equal((await q('POST', '/v1/video/up', kt, { name: 'a.mov', size: 5 })).s, 403); assert.equal((await q('GET', '/v1/coach/video', kt)).s, 403); ok('видео: загружать и смотреть список может только тренер');
+    await db.query('UPDATE coach_codes SET owner=false'); for (const [m, p] of [['GET', '/v1/coach/video'], ['POST', '/v1/coach/video/pair'], ['POST', '/v1/video/up']]) assert.equal((await q(m, p, ct, m === 'POST' ? { name: 'a.mov', size: 5 } : undefined)).s, 403);
+    assert.equal((await q('GET', '/v1/video', ct)).b.own, false); await db.query('UPDATE coach_codes SET owner=true'); assert.equal((await q('GET', '/v1/video', ct)).b.own, true); ok('видео: другой тренер без прав владельца ничего не видит и не загружает');
     const ex = await put(ct, 'Присед.mov', src('a.mov', '360x640'), { kind: 'ex', exId: '77', title: 'Присед' }); const ev = await wait(ex); assert.equal(ev.status, 'ready', ev.err); ok('видео: загрузка частями продолжается после обрыва, техника обработана');
     assert.equal((await q('GET', '/v1/video', kt)).b.ex['77'], undefined); const link = (await q('GET', '/v1/video', ct)).b.ex['77'].src;
     assert.equal((await q('PUT', '/v1/coach/video/' + ex, ct, { pub: true })).s, 200); assert.ok((await q('GET', '/v1/video', kt)).b.ex['77'].src); ok('видео: клиент видит технику только после «Показать клиентам»');

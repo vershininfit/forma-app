@@ -284,3 +284,7 @@ CREATE TABLE IF NOT EXISTS videos (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS videos_kind ON videos(kind, status);
+
+-- владелец: видео и студия доступны только тому, кто вошёл по коду владельца (самый первый код). Другие тренеры их не видят.
+ALTER TABLE coach_codes ADD COLUMN IF NOT EXISTS owner boolean NOT NULL DEFAULT false;
+UPDATE coach_codes SET owner=true WHERE id=(SELECT min(id) FROM coach_codes) AND NOT EXISTS (SELECT 1 FROM coach_codes WHERE owner);

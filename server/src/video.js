@@ -23,11 +23,13 @@ export function installVideo({ db, route, auth, bad, HttpError, lim, ip, secret,
   const text = (x, n) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n);
   const need = () => { if (!on) throw new HttpError(503, 'video_off'); };
 
-  // тренер из приложения или Mac, подключённый кодом (умеет только работать с видео)
+  // владелец: вошёл по коду с пометкой owner. Обычный тренер к видео не допускается.
+  const owner = async (id) => (await db.query('SELECT 1 FROM coaches c JOIN coach_codes k ON k.id=c.code_id WHERE c.user_id=$1 AND k.owner AND k.revoked_at IS NULL', [id])).rows.length > 0;
+  // владелец из приложения или Mac, подключённый кодом (умеет только работать с видео)
   async function coach(req) {
     need(); const h = req.headers.authorization || '', p = readToken(upSecret, h.startsWith('Bearer ') ? h.slice(7) : '');
-    if (p) { const u = (await db.query("SELECT id, role FROM users WHERE id=$1 AND role='coach' AND deleted_at IS NULL", [p.sub])).rows[0]; if (u) return u; throw new HttpError(401, 'unauthorized'); }
-    const u = await auth(req); if (u.role !== 'coach') throw new HttpError(403, 'coach_only'); return u;
+    if (p) { const u = (await db.query("SELECT id, role FROM users WHERE id=$1 AND role='coach' AND deleted_at IS NULL", [p.sub])).rows[0]; if (u && await owner(u.id)) return u; throw new HttpError(401, 'unauthorized'); }
+    const u = await auth(req); if (u.role !== 'coach' || !(await owner(u.id))) throw new HttpError(403, 'owner_only'); return u;
   }
   const upFile = (id) => path.join(dir, 'up', id), home = (id) => path.join(dir, id);
   const sizeOf = async (f) => { try { return (await fsp.stat(f)).size; } catch { return 0; } };
@@ -39,22 +41,22 @@ export function installVideo({ db, route, auth, bad, HttpError, lim, ip, secret,
   const exView = (r) => { const b = link(r.id, dayExp()); return { src: b + 'v.mp4', thumb: b + 't.mp4', poster: b + 'p.jpg' }; };
 
   route('GET', /^\/v1\/video$/, async ({ req }) => {
-    const u = await auth(req); if (!on) return { ex: {}, courses: [] };
-    const boss = u.role === 'coach', ex = {}, cs = new Map();
+    const u = await auth(req); if (!on) return { ex: {}, courses: [], own: false };
+    const boss = u.role === 'coach' && await owner(u.id), ex = {}, cs = new Map();
     const rows = (await db.query("SELECT * FROM videos WHERE status='ready' AND ($1 OR (pub AND kind='ex')) ORDER BY sort, created_at", [boss])).rows;
     for (const r of rows) {
       if (r.kind === 'ex') { ex[r.ex_id] = exView(r); continue; }
       if (!cs.has(r.course)) cs.set(r.course, { name: r.course, lessons: [] });
       cs.get(r.course).lessons.push({ id: r.id, name: r.title, desc: r.descr, sec: Math.round(r.dur), poster: link(r.id, dayExp()) + 'p.jpg' });
     }
-    return { ex, courses: [...cs.values()] };
+    return { ex, courses: [...cs.values()], own: boss };
   });
   // урок открывается свежей ссылкой: действует 4 часа
   route('GET', /^\/v1\/video\/open\/([0-9a-f-]{36})$/, async ({ req, m }) => {
     const u = await auth(req); need();
     const r = (await db.query("SELECT id, q FROM videos WHERE id=$1 AND kind='lesson' AND status='ready'", [m[1]])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
-    if (u.role !== 'coach') throw new HttpError(403, 'no_pass');
+    if (u.role !== 'coach' || !(await owner(u.id))) throw new HttpError(403, 'no_pass');
     return { base: link(r.id, nowS() + 4 * 3600), q: r.q };
   });
 
@@ -141,7 +143,7 @@ export function installVideo({ db, route, auth, bad, HttpError, lim, ip, secret,
   // ---------- Mac подключается кодом с телефона: 8 знаков, 10 минут, один раз ----------
   const pairs = new Map(), ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   route('POST', /^\/v1\/coach\/video\/pair$/, async ({ req }) => {
-    need(); const u = await auth(req); if (u.role !== 'coach') throw new HttpError(403, 'coach_only');
+    need(); const u = await auth(req); if (u.role !== 'coach' || !(await owner(u.id))) throw new HttpError(403, 'owner_only');
     if (!lim.hit('vpair:' + u.id, 20, 3600e3)) throw new HttpError(429, 'rate_limited');
     for (const [k, p] of pairs) if (p.exp < Date.now() || p.sub === u.id) pairs.delete(k);
     let code = ''; for (let i = 0; i < 8; i++) code += ABC[crypto.randomInt(ABC.length)];

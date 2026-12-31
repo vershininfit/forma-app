@@ -13,10 +13,10 @@ if (cmd === 'add') {
   const code = (await rl.question('Код доступа (виден при вводе): ')).trim(); rl.close();
   if (code.length < 8) { console.error('Минимум 8 символов'); process.exit(1); }
   const { salt, hash } = hashCode(code);
-  const r = await db.query('INSERT INTO coach_codes(label,salt,hash,max_uses) VALUES($1,$2,$3,$4) RETURNING id', [a || 'тренер', salt, hash, +b || 1]);
+  const r = await db.query('INSERT INTO coach_codes(label,salt,hash,max_uses,owner) VALUES($1,$2,$3,$4,NOT EXISTS (SELECT 1 FROM coach_codes WHERE owner)) RETURNING id', [a || 'тренер', salt, hash, +b || 1]);
   console.log('Создан код #' + r.rows[0].id);
 } else if (cmd === 'list') {
-  console.table((await db.query('SELECT id,label,max_uses,uses,expires_at,revoked_at FROM coach_codes ORDER BY id')).rows);
+  console.table((await db.query('SELECT id,label,owner,max_uses,uses,expires_at,revoked_at FROM coach_codes ORDER BY id')).rows);
 } else if (cmd === 'revoke') {
   // отзыв: код перестаёт работать, все тренеры, активированные им, теряют роль, привязки закрываются
   const id = +a;
@@ -28,5 +28,9 @@ if (cmd === 'add') {
     await db.query('DELETE FROM coaches WHERE user_id=$1', [u]);
   }
   console.log('Отозван код #' + id + ', тренеров потеряли роль: ' + us.length);
-} else console.log('add <метка> [макс.устройств] | list | revoke <id>');
+} else if (cmd === 'owner') {
+  // передать права владельца (видео, студия) другому коду
+  if (!(await db.query('SELECT 1 FROM coach_codes WHERE id=$1 AND revoked_at IS NULL', [+a])).rows.length) { console.error('Нет такого кода'); process.exit(1); }
+  await db.query('UPDATE coach_codes SET owner=(id=$1)', [+a]); console.log('Владелец: код #' + +a);
+} else console.log('add <метка> [макс.устройств] | list | revoke <id> | owner <id>');
 await db.close();

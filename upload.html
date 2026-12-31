@@ -54,7 +54,7 @@ function show(s){["sIn","sNo","sUp"].forEach(function(x){$(x).hidden=x!==s});$("
 function enter(){var a=null;try{a=(JSON.parse(ls("fnet")||"null")||{}).tok}catch(e){}app=!!a;
  return api("GET","/v1/coach/video").then(ok,function(e){if(app&&ls("forma.vup")&&(e.code===401||e.code===403)){app=false;return api("GET","/v1/coach/video").then(ok,bad)}bad(e)})
  function ok(j){take(j);show("sUp");draw()}
- function bad(e){if(e.code===401||e.code===403){if(e.code===401&&ls("forma.vup"))ls("forma.vup",null);if(touch&&a){no("Раздел для тренера","Включите режим тренера в Профиле и вернитесь сюда.")}else show("sIn")}else if(e.message==="video_off"||e.code===404)no("Видео ещё не включено",MSG.video_off+".");else no("Нет связи с сервером","Проверьте интернет. Уже загруженное не потеряется.")}}
+ function bad(e){if(e.code===401||e.code===403){if(e.code===401&&ls("forma.vup"))ls("forma.vup",null);if(touch&&a){no("Раздел владельца","Загружать видео может только владелец Forma.")}else show("sIn")}else if(e.message==="video_off"||e.code===404)no("Видео ещё не включено",MSG.video_off+".");else no("Нет связи с сервером","Проверьте интернет. Уже загруженное не потеряется.")}}
 function no(t,p){$("noT").textContent=t;$("noP").textContent=p;show("sNo")}
 $("again").onclick=enter;
 $("fCode").onsubmit=function(e){e.preventDefault();var c=$("code").value.toUpperCase().replace(/[^A-Z0-9]/g,"");$("eCode").textContent="";if(c.length!==8){$("eCode").textContent="В коде 8 знаков";return}
