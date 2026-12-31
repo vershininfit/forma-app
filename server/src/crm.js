@@ -27,16 +27,20 @@ export function installCrm({ db, route, auth, bad, HttpError, lim, ip, vid, audi
     const today = day(now), from = day(now - (n - 1) * DAY), prev = day(now - (2 * n - 1) * DAY);
     const names = Array.from({ length: n }, (_, i) => day(now - (n - 1 - i) * DAY));
     const M = {}; for (const k of ['open', 'try', 'buy', 'sale', 'sum', 'trial', 'active']) M[k] = { v: 0, p: 0, d: names.map(() => 0) };
+    // точки графика: 7 дней по дням, 30 по три дня, 90 по неделям. Человек внутри точки считается один раз
+    const bk = []; for (let e = n - 1, w = n === 7 ? 1 : n === 30 ? 3 : 7; e >= 0; e -= w) bk.unshift({ a: names[Math.max(0, e - w + 1)], b: names[e] });
     const put = (k, d, v) => { const i = names.indexOf(d); if (i >= 0) M[k].d[i] += v; };
     // люди за период считаются один раз, по дням один раз в день
     const uq = async (cond, a, b) => Number((await db.query(`SELECT count(DISTINCT user_id) AS n FROM shop_ev WHERE ${cond} AND d BETWEEN $1::date AND $2::date`, [a, b])).rows[0].n);
     for (const [k, cond] of [['open', "k='open'"], ['try', "k='try'"], ['buy', "k='buy'"], ['active', "k='done'"]]) {
       M[k].v = await uq(cond, from, today); M[k].p = await uq(cond, prev, day(now - n * DAY));
       for (const r of (await db.query(`SELECT d::text AS d, count(DISTINCT user_id)::int AS n FROM shop_ev WHERE ${cond} AND d>=$1::date GROUP BY d`, [from])).rows) put(k, r.d, r.n);
+      const one = (await db.query(`SELECT DISTINCT user_id, d::text AS d FROM shop_ev WHERE ${cond} AND d>=$1::date`, [from])).rows; M[k].b = bk.map((b) => new Set(one.filter((r) => r.d >= b.a && r.d <= b.b).map((r) => r.user_id)).size);
     }
     const sales = (await db.query("SELECT product_id, amount, src, created_at FROM sales WHERE created_at >= $1::date - interval '1 day'", [prev])).rows.map((r) => ({ ...r, d: day(r.created_at) }));
     for (const s of sales) for (const [k, v] of s.src === 'trial' ? [['trial', 1]] : s.amount > 0 ? [['sale', 1], ['sum', s.amount]] : []) { if (s.d >= from) { M[k].v += v; put(k, s.d, v); } else if (s.d >= prev) M[k].p += v; }
 
+    for (const k of ['sale', 'sum', 'trial']) M[k].b = bk.map((b) => names.reduce((a, d, i) => a + (d >= b.a && d <= b.b ? M[k].d[i] : 0), 0));
     // программы: путь от карточки до покупки
     const prods = (await db.query('SELECT id, type, st, data FROM products ORDER BY sort, created_at DESC')).rows;
     const pe = (await db.query('SELECT product_id, k, count(DISTINCT user_id)::int AS n FROM shop_ev WHERE d>=$1::date GROUP BY product_id, k', [from])).rows;
@@ -71,7 +75,7 @@ export function installCrm({ db, route, auth, bad, HttpError, lim, ip, vid, audi
     });
     const ord = { try: 0, new: 1, pause: 2, go: 3, off: 4, lead: 5 }; people.sort((a, b) => !!b.why - !!a.why || ord[a.st] - ord[b.st] || (a.last < b.last ? 1 : -1));
     const anon = Number((await db.query('SELECT count(DISTINCT user_id) AS n FROM shop_ev WHERE d>=$1::date AND NOT (user_id = ANY($2::uuid[]))', [from, rows.map((r) => r.id)])).rows[0].n);
-    return { days: names, m: M, products, people, anon };
+    return { days: names, bars: bk, m: M, products, people, anon };
   });
 
   route('PUT', /^\/v1\/studio\/people\/([0-9a-f-]{36})$/, async ({ req, m, body }) => {
@@ -122,6 +126,7 @@ export function installCrm({ db, route, auth, bad, HttpError, lim, ip, vid, audi
       await t.query(`INSERT INTO grants(product_id,user_id,until,src) VALUES($1,$2, CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(days => $3::int) END,'gift')
         ON CONFLICT (product_id,user_id) DO UPDATE SET src='gift', until=CASE WHEN $3::int IS NULL OR grants.until IS NULL THEN NULL ELSE greatest(grants.until, now()) + make_interval(days => $3::int) END`, [g.product_id, u.id, g.days]);
       await t.query("INSERT INTO sales(product_id,user_id,amount,src) VALUES($1,$2,$3,'gift')", [g.product_id, u.id, g.amount]);
+      if (g.product_id === '*') await t.query("INSERT INTO plus_log(user_id,src,amount,days,until) SELECT user_id,'gift',$2::int,$3::int,until FROM grants WHERE user_id=$1 AND product_id='*'", [u.id, g.amount, g.days]);
       if (g.label) await t.query("UPDATE users SET name=$2 WHERE id=$1 AND COALESCE(name,'')=''", [u.id, g.label]); return g;
     });
     await audit(u.id, 'gift.claim', out.owner_id, {}); return { ok: true, id: out.product_id === '*' ? 'plus' : out.product_id };

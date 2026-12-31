@@ -314,6 +314,9 @@ CREATE INDEX IF NOT EXISTS grants_user ON grants(user_id);
 -- Forma Плюс: настройки владельца и кто уже пробовал бесплатно (телефон хранится только хешем, переживает удаление аккаунта)
 CREATE TABLE IF NOT EXISTS plus_cfg (id int PRIMARY KEY DEFAULT 1 CHECK (id=1), trial boolean NOT NULL DEFAULT false, price int NOT NULL DEFAULT 1490, buy text NOT NULL DEFAULT '');
 INSERT INTO plus_cfg(id) VALUES(1) ON CONFLICT DO NOTHING;
+-- история подписки: каждая выдача и закрытие Плюса. grants хранит только последнее состояние, по нему не посчитать продления и уходы
+CREATE TABLE IF NOT EXISTS plus_log (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, src text NOT NULL, amount int NOT NULL DEFAULT 0, days int, until timestamptz, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS plus_log_u ON plus_log(user_id, at);
 CREATE TABLE IF NOT EXISTS plus_trials (phone_hash text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());
 
 -- владелец: видео и студия доступны только тому, кто вошёл по коду владельца (самый первый код). Другие тренеры их не видят.

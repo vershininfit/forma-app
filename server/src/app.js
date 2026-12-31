@@ -490,7 +490,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM online_sessions WHERE client_id=$1 OR coach_id=$1', [u.id]);
     await db.query('DELETE FROM invites WHERE coach_id=$1 OR user_id=$1', [u.id]);
     await db.query('DELETE FROM user_devices WHERE user_id=$1', [u.id]);
-    for (const x of ['grants', 'shop_ev', 'crm_notes', 'reviews', 'ideas', 'rv_progress']) await db.query('DELETE FROM ' + x + ' WHERE user_id=$1', [u.id]);   // продажи остаются для учёта, имя уже стёрто
+    for (const x of ['grants', 'shop_ev', 'crm_notes', 'reviews', 'ideas', 'rv_progress', 'plus_log']) await db.query('DELETE FROM ' + x + ' WHERE user_id=$1', [u.id]);   // продажи остаются для учёта, имя уже стёрто
     await db.query("UPDATE links SET status=CASE WHEN client_id=$1 THEN 'revoked_by_client' ELSE 'removed_by_coach' END, ended_at=now() WHERE (client_id=$1 OR coach_id=$1) AND status='active'", [u.id]);
     await db.query('DELETE FROM coaches WHERE user_id=$1', [u.id]);
     await audit(u.id, 'account.delete', null);
@@ -573,7 +573,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       await t.query('DELETE FROM grants WHERE user_id=$1', [from]);
       await t.query('INSERT INTO shop_ev SELECT product_id,$2,k,ref,d FROM shop_ev WHERE user_id=$1 ON CONFLICT DO NOTHING', [from, to]); await t.query('DELETE FROM shop_ev WHERE user_id=$1', [from]);
       await t.query('UPDATE sales SET user_id=$2 WHERE user_id=$1', [from, to]); await t.query('UPDATE gifts SET used_by=$2 WHERE used_by=$1', [from, to]);
-      await t.query('UPDATE reviews r SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.user_id=$2 AND x.tpl=r.tpl)', [from, to]); await t.query('UPDATE ideas SET user_id=$2 WHERE user_id=$1', [from, to]);
+      await t.query('UPDATE reviews r SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.user_id=$2 AND x.tpl=r.tpl)', [from, to]); await t.query('UPDATE ideas SET user_id=$2 WHERE user_id=$1', [from, to]); await t.query('UPDATE plus_log SET user_id=$2 WHERE user_id=$1', [from, to]);
     });
   }
   async function phoneSession(req, phone, via) {

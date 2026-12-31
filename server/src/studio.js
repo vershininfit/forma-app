@@ -92,6 +92,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
       if (g && (!g.until || new Date(g.until) > new Date())) throw new HttpError(409, 'already_active');
       if (!(await t.query('INSERT INTO plus_trials(phone_hash) VALUES($1) ON CONFLICT DO NOTHING RETURNING phone_hash', [phoneHash(ph)])).rows.length) throw new HttpError(409, 'trial_used');
       await t.query("INSERT INTO sales(product_id,user_id,amount,src) VALUES('*',$1,0,'trial')", [u.id]);
+      await t.query("INSERT INTO plus_log(user_id,src,days,until) VALUES($1,'trial',$2::int,now() + make_interval(days => $2::int))", [u.id, TRIAL_DAYS]);
       return (await t.query("INSERT INTO grants(product_id,user_id,until,src) VALUES('*',$1, now() + make_interval(days => $2::int),'trial') ON CONFLICT (product_id,user_id) DO UPDATE SET until=EXCLUDED.until, src='trial' RETURNING until", [u.id, TRIAL_DAYS])).rows[0].until;
     });
     await audit(u.id, 'plus.trial', null, {}); return { until: new Date(until).getTime() };
@@ -142,11 +143,12 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
   });
   route('POST', /^\/v1\/studio\/products\/([\w-]{1,40})\/grant$/, async ({ req, m, body }) => {
     const u = await boss(req), p = m[1] === 'plus' ? { id: '*' } : await need(m[1]), id = String(body.userId || ''); if (!/^[0-9a-f-]{36}$/.test(id)) throw bad('bad_user');
-    if (body.on === false) await db.query('DELETE FROM grants WHERE product_id=$1 AND user_id=$2', [p.id, id]);
+    if (body.on === false) { const x = await db.query('DELETE FROM grants WHERE product_id=$1 AND user_id=$2 RETURNING until', [p.id, id]); if (p.id === '*' && x.rows.length && (!x.rows[0].until || new Date(x.rows[0].until) > new Date())) await db.query("INSERT INTO plus_log(user_id,src,until) VALUES($1,'off',now())", [id]); }
     else {
       if (!(await db.query("SELECT 1 FROM links WHERE coach_id=$1 AND client_id=$2 AND status='active'", [u.id, id])).rows.length) throw new HttpError(404, 'not_client');
       const days = body.days ? int(body.days, 1, 3650, 30) : null;
       await db.query("INSERT INTO grants(product_id,user_id,until,src) VALUES($1,$2, CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(days => $3::int) END,'hand') ON CONFLICT (product_id,user_id) DO UPDATE SET until=EXCLUDED.until, src='hand'", [p.id, id, days]);
+      if (p.id === '*') await db.query("INSERT INTO plus_log(user_id,src,amount,days,until) VALUES($1,'hand',$2,$3::int,CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(days => $3::int) END)", [id, int(body.amount, 0, 999999, 0), days]);
     }
     if (body.on !== false && int(body.amount, 0, 999999, 0) > 0) await db.query("INSERT INTO sales(product_id,user_id,amount,src) VALUES($1,$2,$3,'hand')", [p.id, id, int(body.amount, 0, 999999, 0)]);
     await audit(u.id, 'studio.grant', id, { id: p.id, on: body.on !== false }); return { ok: true };
