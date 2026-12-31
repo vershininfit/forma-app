@@ -352,3 +352,13 @@ CREATE TABLE IF NOT EXISTS gifts (
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL
 );
+
+-- отзывы о программах (раньше планировались отдельным сервисом reviews-worker) и пожелания
+CREATE TABLE IF NOT EXISTS reviews (
+  id bigserial PRIMARY KEY, tpl text NOT NULL, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, tpl_name text NOT NULL DEFAULT '',
+  stars int NOT NULL CHECK (stars BETWEEN 1 AND 5), likes jsonb NOT NULL DEFAULT '[]', text text NOT NULL DEFAULT '', name text NOT NULL DEFAULT '', lvl int NOT NULL DEFAULT 0, place text NOT NULL DEFAULT '',
+  done int NOT NULL DEFAULT 0, total int NOT NULL DEFAULT 0, eff real, status text NOT NULL DEFAULT 'pub' CHECK (status IN ('pub','pend','hid')), reply text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tpl, user_id)
+);
+CREATE TABLE IF NOT EXISTS ideas (id bigserial PRIMARY KEY, tpl text NOT NULL, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, text text NOT NULL, flag boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS rv_progress (tpl text NOT NULL, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, done int NOT NULL, total int NOT NULL, PRIMARY KEY (tpl, user_id));

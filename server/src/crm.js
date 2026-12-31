@@ -2,7 +2,7 @@
 // Кого видно поимённо: своих клиентов и тех, у кого есть или был доступ к программам. Остальные входят только в числа.
 import crypto from 'node:crypto';
 
-const KINDS = ['open', 'trailer', 'try', 'buy', 'done'];
+const KINDS = ['open', 'trailer', 'try', 'buy', 'start', 'done'];
 const DAY = 864e5;
 const CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -63,7 +63,7 @@ export function installCrm({ db, route, auth, bad, HttpError, lim, ip, vid, audi
       });
       const live = items.filter((i) => !i.until || i.until > now), last = dn.filter((d) => d.user_id === x.id).map((d) => d.last).sort().pop() || '', ends = live.filter((i) => i.until).map((i) => i.until).sort()[0] || 0;
       const since = live.map((i) => i.since).sort().pop(), trial = live.length > 0 && live.every((i) => i.src === 'trial');
-      let st = 'lead'; if (items.length && !live.length) st = 'off'; else if (live.length) st = trial ? 'try' : !last || last < since ? 'new' : gap(last) >= 7 ? 'pause' : 'go';
+      let st = 'lead'; if (items.length && !live.length) st = 'off'; else if (live.length) st = trial ? 'try' : !live.some((i) => i.done) ? 'new' : gap(last) >= 7 ? 'pause' : 'go';
       // одна понятная причина написать человеку; своё напоминание важнее автоматических
       let why = ''; if (x.next_at && x.next_at <= today) why = x.next_text || 'Вы просили напомнить'; else if (ends && ends - now < 3 * DAY) why = trial ? 'Пробные дни заканчиваются' : 'Доступ скоро закончится';
       else if (st === 'new' && gap(since) >= 2) why = 'Доступ есть, занятий ещё не было'; else if (st === 'pause' && gap(last) <= 30) why = 'Без тренировок ' + gap(last) + ' дн.'; else if (st === 'off' && items.some((i) => now - i.until < 7 * DAY)) why = 'Доступ закончился, можно продлить';

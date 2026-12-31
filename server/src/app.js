@@ -9,6 +9,7 @@ import { installLogin } from './login.js';
 import { installVideo } from './video.js';
 import { installStudio } from './studio.js';
 import { installCrm } from './crm.js';
+import { installStats } from './stats.js';
 
 const TOKEN_TTL = 60 * 24 * 3600;        // 60 дней, обновляется при каждом заходе в /v1/me
 const MAX_BODY = 512 * 1024;
@@ -489,7 +490,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM online_sessions WHERE client_id=$1 OR coach_id=$1', [u.id]);
     await db.query('DELETE FROM invites WHERE coach_id=$1 OR user_id=$1', [u.id]);
     await db.query('DELETE FROM user_devices WHERE user_id=$1', [u.id]);
-    for (const x of ['grants', 'shop_ev', 'crm_notes']) await db.query('DELETE FROM ' + x + ' WHERE user_id=$1', [u.id]);   // продажи остаются для учёта, имя уже стёрто
+    for (const x of ['grants', 'shop_ev', 'crm_notes', 'reviews', 'ideas', 'rv_progress']) await db.query('DELETE FROM ' + x + ' WHERE user_id=$1', [u.id]);   // продажи остаются для учёта, имя уже стёрто
     await db.query("UPDATE links SET status=CASE WHEN client_id=$1 THEN 'revoked_by_client' ELSE 'removed_by_coach' END, ended_at=now() WHERE (client_id=$1 OR coach_id=$1) AND status='active'", [u.id]);
     await db.query('DELETE FROM coaches WHERE user_id=$1', [u.id]);
     await audit(u.id, 'account.delete', null);
@@ -572,6 +573,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       await t.query('DELETE FROM grants WHERE user_id=$1', [from]);
       await t.query('INSERT INTO shop_ev SELECT product_id,$2,k,ref,d FROM shop_ev WHERE user_id=$1 ON CONFLICT DO NOTHING', [from, to]); await t.query('DELETE FROM shop_ev WHERE user_id=$1', [from]);
       await t.query('UPDATE sales SET user_id=$2 WHERE user_id=$1', [from, to]); await t.query('UPDATE gifts SET used_by=$2 WHERE used_by=$1', [from, to]);
+      await t.query('UPDATE reviews r SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.user_id=$2 AND x.tpl=r.tpl)', [from, to]); await t.query('UPDATE ideas SET user_id=$2 WHERE user_id=$1', [from, to]);
     });
   }
   async function phoneSession(req, phone, via) {
@@ -872,6 +874,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   const vid = installVideo({ db, route, auth, bad, HttpError, lim, ip, secret, video, log });
   installStudio({ db, route, auth, bad, HttpError, vid, audit, secret });
   installCrm({ db, route, auth, bad, HttpError, lim, ip, vid, audit, notify, emitTx });
+  installStats({ db, route, auth, bad, HttpError, lim, vid, notify });
   async function readBody(req) {
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new HttpError(413, 'body_too_large'); chunks.push(c); }
