@@ -431,3 +431,17 @@ CREATE TABLE IF NOT EXISTS owner_sessions (
   expires_at timestamptz NOT NULL
 );
 CREATE TABLE IF NOT EXISTS owner_codes (hash text PRIMARY KEY, used_at timestamptz);
+
+-- ===== Личная копия кабинета (1 января 2027): полные данные человека, видит только он сам. Выжимка для тренера остаётся в sessions, weights, docs =====
+ALTER TABLE users ADD COLUMN IF NOT EXISTS own_seq bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS own (
+  user_id  uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  k        text NOT NULL,                   -- вид записи: hist, wt, meas, prog, nd (день питания), set, lcl (клиент тренера)…
+  i        text NOT NULL,                   -- номер записи внутри вида
+  seq      bigint NOT NULL,                 -- порядок изменений внутри кабинета
+  v        text,                            -- содержимое как есть (JSON)
+  del      boolean NOT NULL DEFAULT false,  -- удалено человеком: другой телефон тоже уберёт
+  at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, k, i)
+);
+CREATE INDEX IF NOT EXISTS own_seq_i ON own(user_id, seq);

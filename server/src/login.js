@@ -185,11 +185,11 @@ export function installLogin({ db, route, auth, bad, HttpError, lim, ip, normPho
       if (!st || !st.live) throw new HttpError(410, 'expired');
       if (st.status === 'done') return { status: 'ok', uid: st.user_id, restored: true, evs: [], via: st.provider };
       if (st.status !== 'ok') return { status: st.status === 'denied' || st.status === 'error' ? st.status : 'wait' };
-      const r = await identitySession(t, cur, { provider: st.provider, ...st.identity }, { link: body.link === true, returning: body.returning === true, create: body.create === true, consent });
+      const r = await identitySession(t, cur, { provider: st.provider, ...st.identity }, { link: body.link === true, returning: body.returning === true, create: body.create === true, consent, merge: body.merge === true });
       if (r.status === 'ok') await t.query("UPDATE oauth_logins SET status='done', user_id=$2, identity=NULL WHERE ticket_hash=$1", [st.ticket_hash, r.uid]);
       return { ...r, via: st.provider };
     });
-    if (out.status !== 'ok') return { status: out.status };
+    if (out.status !== 'ok') return { status: out.status, ...(out.can ? { can: true, n: out.n } : {}) };
     for (const [to, ev] of out.evs) deliver(to, ev);
     return { status: 'ok', ...(await sessionOut(out.uid, { restored: out.restored, via: out.via, deviceId: body.deviceId })) };
   });

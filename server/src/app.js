@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { signToken, readToken, checkCode, inviteCode, Limiter } from './auth.js';
 import { installLogin } from './login.js';
+import { installCabinet, purgeOwn, mergeOwn } from './cabinet.js';
 import { installVideo } from './video.js';
 import { installOwner } from './owner.js';
 import { installStudio } from './studio.js';
@@ -106,6 +107,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await q.query('DELETE FROM docs WHERE user_id=$1', [userId]);
     await q.query('DELETE FROM sessions WHERE user_id=$1', [userId]);
     await q.query('DELETE FROM weights WHERE user_id=$1', [userId]);
+    await purgeOwn(q, userId);
     return true;
   }
   const needCoach = (u) => { if (u.role !== 'coach') throw new HttpError(403, 'coach_only'); };
@@ -256,7 +258,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
         if (key === 'profile' && typeof d.value.name === 'string') await t.query('UPDATE users SET name=$2 WHERE id=$1', [u.id, d.value.name.slice(0, 60)]);
       }
       for (const s of sess) {
-        if (!s || typeof s !== 'object' || typeof s.id !== 'string' || s.id.length > 64 || !validDate(s.d)) throw bad('bad_session');
+        if (!s || typeof s !== 'object' || typeof s.id !== 'string' || s.id.length > 300 || !validDate(s.d)) throw bad('bad_session');
         const json = JSON.stringify(s); if (json.length > 64 * 1024) throw new HttpError(413, 'session_too_large');
         const r = await t.query('INSERT INTO sessions(user_id,id,d,payload) VALUES($1,$2,$3::date,$4::jsonb) ON CONFLICT (user_id,id) DO UPDATE SET d=EXCLUDED.d, payload=EXCLUDED.payload WHERE sessions.payload IS DISTINCT FROM EXCLUDED.payload RETURNING (xmax = 0) AS fresh', [u.id, s.id, s.d, json]);
         if (r.rows.length && r.rows[0].fresh) { res.sessions++; newSess.push(s); } else if (r.rows.length) res.updated++;   // исправленная тренировка заменяет прежнюю, пуш тренеру второй раз не уходит
@@ -435,7 +437,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     if (kind === 'note') {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (!text || text.length > 2000) throw bad('bad_text');
-      payload = { text, ref: typeof body.ref === 'string' ? body.ref.slice(0, 64) : undefined };
+      payload = { text, ref: typeof body.ref === 'string' ? body.ref.slice(0, 300) : undefined };
     } else {
       if (!body.program || typeof body.program !== 'object' || JSON.stringify(body.program).length > 100 * 1024) throw bad('bad_program');
       payload = { program: body.program, title: String(body.title || body.program.name || '').slice(0, 120), text: typeof body.text === 'string' ? body.text.slice(0, 2000) : '', key: typeof body.key === 'string' && body.key ? body.key.slice(0, 64) : undefined };
@@ -488,6 +490,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM docs WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM weights WHERE user_id=$1', [u.id]);
+    await purgeOwn(db, u.id);
     await db.query('DELETE FROM cal_feeds WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM coach_items WHERE client_id=$1 OR coach_id=$1', [u.id]);
     await db.query('DELETE FROM online_sessions WHERE client_id=$1 OR coach_id=$1', [u.id]);
@@ -547,8 +550,9 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     return phoneSession(req, phone, 'sms');
   });
   // Гостевой кабинет (без входа) -> прежний кабинет человека: тренировки, вес, программы и связь с тренером переезжают.
-  async function mergeCabinet(t, from, to) {
-    const ok = (await t.query("SELECT 1 FROM users WHERE id=$1 AND bound_at IS NULL AND deleted_at IS NULL AND role<>'coach' FOR UPDATE", [from])).rows.length;
+  // both: человек доказал, что оба кабинета его (вошёл в один и подтвердил вход от другого), тогда переезжает и закреплённый кабинет со всеми способами входа.
+  async function mergeCabinet(t, from, to, both = false) {
+    const ok = (await t.query("SELECT 1 FROM users WHERE id=$1 AND (bound_at IS NULL OR $2) AND deleted_at IS NULL AND role<>'coach' FOR UPDATE", [from, both])).rows.length;
     if (!ok || from === to) return [];
     await moveShop(t, from, to);
     await t.query('INSERT INTO sessions(user_id,id,d,payload,created_at) SELECT $2,id,d,payload,created_at FROM sessions WHERE user_id=$1 ON CONFLICT (user_id,id) DO NOTHING', [from, to]);
@@ -561,7 +565,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await t.query('UPDATE online_sessions SET client_id=$2 WHERE client_id=$1', [from, to]);
     const evs = [];
     const old = (await t.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [from])).rows[0];
-    if (!(await t.query("SELECT 1 FROM links WHERE client_id=$1 AND status='active'", [to])).rows.length) await t.query("UPDATE links SET client_id=$2 WHERE client_id=$1 AND status='active'", [from, to]);
+    const coachTo = (await t.query("SELECT 1 FROM users WHERE id=$1 AND role='coach'", [to])).rows.length > 0;
+    if (!coachTo && !(await t.query("SELECT 1 FROM links WHERE client_id=$1 AND status='active'", [to])).rows.length) await t.query("UPDATE links SET client_id=$2 WHERE client_id=$1 AND status='active'", [from, to]);
     else if (old) {
       await t.query("UPDATE links SET status='revoked_by_client', ended_at=now() WHERE client_id=$1 AND status='active'", [from]);
       evs.push([old.coach_id, await emit(t, old.coach_id, 'client.unlinked', { clientId: from, by: 'merge' })]);
@@ -571,7 +576,14 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await t.query('DELETE FROM sessions WHERE user_id=$1', [from]);
     await t.query('DELETE FROM weights WHERE user_id=$1', [from]);
     await t.query('DELETE FROM docs WHERE user_id=$1', [from]);
-    await t.query('UPDATE users SET deleted_at=now(), device_id=NULL WHERE id=$1', [from]);
+    await mergeOwn(t, from, to);
+    const f = (await t.query('SELECT phone, pprofile, pprofile_at FROM users WHERE id=$1', [from])).rows[0];
+    await t.query('UPDATE users SET deleted_at=now(), device_id=NULL, phone=NULL, bound_at=NULL, pprofile=NULL WHERE id=$1', [from]);
+    if (both) {
+      await t.query('UPDATE identities SET user_id=$2 WHERE user_id=$1', [from, to]);
+      if (f.phone) await t.query('UPDATE users SET phone=$2 WHERE id=$1 AND phone IS NULL', [to, f.phone]);
+      if (f.pprofile) await t.query('UPDATE users SET pprofile=$2::jsonb, pprofile_at=$3 WHERE id=$1 AND pprofile IS NULL', [to, JSON.stringify(f.pprofile), f.pprofile_at]);
+    }
     const lk = (await t.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [to])).rows[0];
     if (lk) evs.push([lk.coach_id, await emit(t, lk.coach_id, 'client.linked', { clientId: to })]);
     return evs;
@@ -615,16 +627,21 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   // Вход через Яндекс ID / VK ID. id = {provider, subject, phone, name}. Вызывается внутри транзакции t.
   //   1) аккаунт провайдера уже привязан -> его кабинет; 2) совпал телефон -> кабинет с этим телефоном, способ привязывается;
   //   3) иначе: link — привязать к текущему кабинету; гость -> кабинет закрепляется за человеком; «вернуться» без кабинета -> new (решает человек).
-  async function identitySession(t, cur, id, { link, returning, create, consent }) {
+  async function identitySession(t, cur, id, { link, returning, create, consent, merge }) {
     await t.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id.provider + ':' + id.subject]);
     const mine = cur ? (await t.query('SELECT id, role, bound_at, phone FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [cur.id])).rows[0] : null;
+    let evs = [];
     let owner = (await t.query('SELECT u.id, u.role, u.phone FROM identities i JOIN users u ON u.id=i.user_id AND u.deleted_at IS NULL WHERE i.provider=$1 AND i.subject=$2', [id.provider, id.subject])).rows[0];
     if (link) {
       if (!mine || !mine.bound_at) throw new HttpError(401, 'unauthorized');
-      if (owner && owner.id !== mine.id) return { status: 'taken' };
+      if (owner && owner.id !== mine.id) {                                         // у человека два кабинета: объединяем, только если он сам согласился
+        if (owner.role === 'coach') return { status: 'taken' };
+        if (!merge) return { status: 'taken', can: true, n: Number((await t.query('SELECT count(*) AS n FROM sessions WHERE user_id=$1', [owner.id])).rows[0].n) };
+        evs = await mergeCabinet(t, owner.id, mine.id, true);
+      }
       owner = mine;
     } else if (!owner && id.phone) owner = (await t.query('SELECT id, role, phone FROM users WHERE phone=$1 AND deleted_at IS NULL', [id.phone])).rows[0];
-    let uid, restored = false, evs = [];
+    let uid, restored = false;
     if (owner) {
       uid = owner.id; restored = !mine || mine.id !== owner.id;
       if (restored && mine && mine.role === 'coach' && !mine.bound_at) return { status: 'taken' };   // иначе тренер потерял бы свой кабинет без входа
@@ -646,6 +663,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM push_subs WHERE user_id=$1', [uid]);
     kick(uid, 'logout');
   }
+  installCabinet({ db, route, auth, bad, HttpError, lim, emit, deliver });
   installLogin({ db, route, auth, bad, HttpError, lim, ip, normPhone, phoneSession, identitySession, sessionOut, curUser, deliver, logoutAll, audit, cfg: login, log });
 
   // ---------- персональные промокоды программ ----------

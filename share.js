@@ -222,11 +222,18 @@ var SHARE=(function(){
    if(r.status==="ok"||r.token){signed(r,from);return}
    if(r.status==="new"){newCab(from);return}
    if(r.status==="denied"){signin(from,"Вход отменён, можно выбрать другой способ");return}
+   if(r.status==="taken"&&r.can){twoCabs(r.n);return}
    if(r.status==="taken"){signin(from,"Этот аккаунт уже привязан к другому кабинету");return}
    if(r.status==="error"){signin(from,"Не получилось войти. Попробуйте ещё раз");return}
    next()},function(e){if(e&&e.status===410){if(!quiet)signin(from,"Время входа вышло, начните ещё раз");return}
     if(!quiet)err(e&&e.status?"Не получилось проверить вход":"Нет интернета, ждём связь");next()})}
  var oaT=0;addEventListener("pagehide",function(){clearTimeout(oaT)});addEventListener("pageshow",function(e){if(e.persisted&&CUR_KIND==="sign"){var o=NET.oaGet();if(o)check(o.from,false)}});
+ /* человек раньше вошёл другим способом и завёл второй кабинет: собираем всё в один */
+ function twoCabs(n){
+  open("sign",head("Это ваш второй кабинет",n?"В нём "+plural(n,["тренировка","тренировки","тренировок"])+".":"Он открывается этим способом.","Кабинет")+'<div class="fine">Всё из него перейдёт в этот кабинет. Открыть его можно будет любым из ваших способов входа.</div><button class="btn" id="shG">Объединить</button><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Оставить как есть</button>');
+  on("#shX",function(){NET.oaDrop();account()});
+  on("#shG",function(){var b=this;b.disabled=true;err("");NET.api("oauth-check",{merge:true}).then(function(r){if(!r.token){account("Не получилось объединить");return}
+   NET.use(HK());NET.cab().then(function(){account("Кабинеты объединены")},function(){account("Кабинеты объединены")})},function(e){if(e&&e.status===410){account("Время вышло, добавьте способ ещё раз");return}b.disabled=false;err("Нет связи. Повторите ещё раз")})})}
  function newCab(from){
   open("sign",head("Кабинета здесь нет","Возможно, вы входили другим способом.")+'<button class="btn" id="shG">Войти по-другому</button><button class="lnk" id="shN">Начать новый кабинет</button><div class="err" id="shErr" role="alert"></div>');
   on("#shG",function(){NET.oaDrop();signin(from)});
@@ -242,7 +249,10 @@ var SHARE=(function(){
   clearTimeout(oaT);if(from==="add"){account("Способ входа добавлен");return}
   open("sign",head(j.restored?"Возвращаем тренировки…":"Сохраняем кабинет…"));
   if(j.role==="coach"){var sy=obj(FS.get("sync"));sy.role="coach";sy.status="ok";FS.set("sync",sy);var pc=obj(FS.get("profile"));pc.coach={mode:"coach",code:"",name:""};if(!pc.created)pc.created=iso();if(!pc.name&&j.name)pc.name=j.name;FS.set("profile",pc)}
-  NET.use(HK());NET.afterLogin(j).then(finish,finish);
+  NET.use(HK());go();
+  /* связь оборвалась: пустой кабинет не показываем, даём повторить */
+  function go(){NET.afterLogin(j).then(finish,function(){if(!j.restored){finish();return}
+   open("sign",head("Нет связи","Кабинет найден, загрузка не закончилась.")+'<button class="btn" id="shR">Повторить</button>');on("#shR",function(){this.disabled=true;go()})})}
   function finish(){
    if(from==="join"){join(JK);return}
    var P=obj(FS.get("profile")),n=arr(FS.get("hist")).filter(function(h){return h&&h.pct!==0}).length;
@@ -253,18 +263,23 @@ var SHARE=(function(){
    open("sign",head(j.restored?"С возвращением"+(nm?", "+esc(nm):""):"Кабинет сохранён",j.restored?(n?plural(n,["тренировка","тренировки","тренировок"])+" на месте.":"Ваш кабинет открыт."):"Тренировки вернутся на любом телефоне.","Готово")+'<button class="btn" id="shX">Продолжить</button>');on("#shX",close)}}
  /* кабинет: способы входа, выход, удаление */
  function account(note){
-  open("sign",head("Способы входа","","Кабинет")+'<div class="card rows" id="shW"></div><div class="err ok" id="shErr" role="status">'+esc(note||"")+'</div><button class="btn" id="shX">Готово</button><button class="lnk" id="shO">Выйти</button><button class="lnk" id="shD">Удалить кабинет</button>');
-  on("#shX",close);on("#shO",leaveAcc);on("#shD",dropAcc);
+  open("sign",head("Способы входа","","Кабинет")+'<div class="card rows" id="shW"></div><div class="err ok" id="shErr" role="status">'+esc(note||"")+'</div><div class="fine" id="shC"></div><button class="btn" id="shX">Готово</button><button class="lnk" id="shO">Выйти</button><button class="lnk" id="shD">Удалить кабинет</button>');
+  on("#shX",close);on("#shO",leaveAcc);on("#shD",dropAcc);saved();NET.cab().then(saved,saved);
   Promise.all([NET.api("logins"),NET.api("methods")]).then(function(r){var l=r[0],m=r[1],w=$("#shW");if(!w)return;
    w.innerHTML=["yandex","vk"].filter(function(k){return l[k]||m[k]}).map(function(k){return '<div class="rw"><span>'+PN[k]+'</span>'+(l[k]?'<em>Подключён</em>':'<button class="a" data-add="'+k+'">Добавить</button>')+'</div>'}).join("")+(l.phone?'<div class="rw"><span>Телефон</span><em>'+esc(l.phone)+'</em></div>':"");
    [].forEach.call(w.querySelectorAll("[data-add]"),function(b){b.onclick=function(){signin("add")}})},function(){var w=$("#shW");if(w)w.innerHTML='<div class="rw"><span>Нет связи с сервером</span></div>'})}
+ /* что лежит в кабинете и когда сохранено */
+ function saved(){var e=$("#shC");if(!e)return;var i=NET.cabInfo();if(!i)return;if(!i.t){e.textContent=i.err?"Пока не сохранено: нет связи с сервером":"Сохраняем…";return}
+  var n=i.n,a=[];if(n.hist)a.push(plural(n.hist,["тренировка","тренировки","тренировок"]));if(n.prog)a.push(plural(n.prog,["программа","программы","программ"]));if(n.meas)a.push(plural(n.meas,["замер","замера","замеров"]));if(n.lcl)a.push(plural(n.lcl,["клиент","клиента","клиентов"]));
+  var d=new Date(i.t),t=("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2),day=d.toDateString()===new Date().toDateString()?"сегодня":("0"+d.getDate()).slice(-2)+"."+("0"+(d.getMonth()+1)).slice(-2);
+  e.textContent=(a.length?"В кабинете: "+a.join(", ")+". ":"")+(i.wait?"Есть изменения, которые ещё не отправлены.":"Сохранено "+day+" в "+t+".")}
  function leaveAcc(){
-  open("sign",head("Выйти из кабинета?","Тренировки сохранены на сервере.","Кабинет")+'<div class="fine">Дневник питания, замеры и фото останутся на этом телефоне и вернутся, когда вы войдёте снова.</div><button class="btn" id="shG">Выйти на этом телефоне</button><button class="btn sec" id="shA">Выйти на всех устройствах</button><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
+  open("sign",head("Выйти из кабинета?","Ваши данные сохранены в кабинете.","Кабинет")+'<div class="fine">Войдите на любом телефоне, и всё вернётся. Фото хранятся только на этом телефоне и появятся, когда вы войдёте здесь снова.</div><button class="btn" id="shG">Выйти на этом телефоне</button><button class="btn sec" id="shA">Выйти на всех устройствах</button><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
   var run=function(all,force){err("");[].forEach.call(BOX.querySelectorAll("button"),function(b){b.disabled=true});
-   NET.logout(all,force).then(gone,function(e){leaveAcc();err(e&&e.message==="unsent"?"Не все тренировки отправлены. Дождитесь интернета и повторите":e&&e.message==="nostash"?"На телефоне мало места: сначала сделайте копию в «Профиле»":"Нет связи. Повторите, когда появится интернет")})};
+   NET.logout(all,force).then(gone,function(e){leaveAcc();err(e&&e.message==="unsent"?"Не всё отправлено в кабинет. Дождитесь интернета и повторите":e&&e.message==="nostash"?"На телефоне мало места: сначала сделайте копию в «Профиле»":"Нет связи. Повторите, когда появится интернет")})};
   on("#shX",function(){account()});on("#shG",function(){run(false)});on("#shA",function(){run(true)})}
  function dropAcc(){
-  open("sign",head("Удалить кабинет?","Вернуть данные будет нельзя.","Кабинет")+'<div class="fine">Тренировки, вес, программы, анкета и способы входа удалятся с сервера и с этого телефона. Тренер потеряет доступ.</div><button class="btn red" id="shG">Удалить навсегда</button><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
+  open("sign",head("Удалить кабинет?","Вернуть данные будет нельзя.","Кабинет")+'<div class="fine">Тренировки, программы, вес, замеры, питание, анкета и способы входа удалятся с сервера и с этого телефона. Тренер потеряет доступ.</div><button class="btn red" id="shG">Удалить навсегда</button><div class="err" id="shErr" role="alert"></div><button class="lnk" id="shX">Отмена</button>');
   on("#shX",function(){account()});on("#shG",function(){var b=this;b.disabled=true;NET.dropAccount().then(gone,function(){b.disabled=false;err("Нет связи. Повторите позже")})})}
  function gone(){close();build();setTimeout(function(){show("onb");try{landOpen()}catch(e){}NET.init(HK())},60)}
 
@@ -298,6 +313,6 @@ var SHARE=(function(){
   on("#shY",profileForm);on("#shX",close)}
  setInterval(function(){try{maybeAsk()}catch(e){}},2500);
 
- return {invite:invite,join:join,signin:signin,resume:resume,account:account,syncInvites:syncInvites,profileForm:profileForm,codeFrom:codeFrom,
+ return {leave:leaveAcc,invite:invite,join:join,signin:signin,resume:resume,account:account,syncInvites:syncInvites,profileForm:profileForm,codeFrom:codeFrom,
   pending:function(){try{var k=new URLSearchParams(location.search).get("k");return k?codeFrom("?k="+k):codeFrom(location.search)}catch(e){return ""}}};
 })();
