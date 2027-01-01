@@ -179,8 +179,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const out = await db.tx(async (t) => {
       const already = (await t.query('SELECT invite_code FROM coaches WHERE user_id=$1', [u.id])).rows[0];
       if (already) return { invite: already.invite_code, again: true };
-      const upd = await t.query('UPDATE coach_codes SET uses=uses+1 WHERE id=$1 AND uses<max_uses RETURNING id', [hit.id]);
-      if (!upd.rows.length) throw new HttpError(403, 'code_used');
+      const upd = await t.query('UPDATE coach_codes SET uses=uses+1 WHERE id=$1 AND (uses<max_uses OR (owner AND EXISTS (SELECT 1 FROM owner_keys))) RETURNING id', [hit.id]);
+      if (!upd.rows.length) throw new HttpError(403, 'code_used');      // код владельца после создания ключа не кончается: новый телефон всё равно упрётся в Face ID
       // клиент, у которого был тренер, при переходе в роль тренера отвязывается
       const prev = await t.query("UPDATE links SET status='revoked_by_client', ended_at=now() WHERE client_id=$1 AND status='active' RETURNING coach_id", [u.id]);
       let inv, tries = 0;
