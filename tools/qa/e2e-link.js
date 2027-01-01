@@ -21,7 +21,7 @@ const shot=(p,n)=>p.screenshot({path:OUT+'/'+n+'.png'});
   await tp.evaluate(()=>{
     const set=FS.get('set')||{wRem:true,notif:[]};set.lcl={lcAnna1:{name:'Анна',local:1,created:Date.now(),zones:[],note:'после перерыва',profile:{},hist:[],wt:[]}};FS.set('set',set);
     const ex=(id,u)=>({id,u,mode:'reps',sets:[{v:12,w:'',t:'',rest:60},{v:12,w:'',t:'',rest:60}],note:'',link:false});
-    const src=(window.FORMA_PROGRAMS||[])[0].workouts;
+    const src=(window.FORMA_START||[]).map(t=>t.workouts[0]);
     const pg=FS.get('progs')||{programs:[]};pg.programs=(pg.programs||[]).concat([{id:'pAnna',name:'Ноги и спина',desc:'',forClient:'lcAnna1',workouts:[{id:'w1',name:'День 1 · Ноги',desc:'',ex:src[0].ex},{id:'w2',name:'День 2 · Спина',desc:'',ex:src[1].ex}]}]);FS.set('progs',pg);
     FS.set('ob',1);FS.set('profile',Object.assign({name:'Валерий',created:'2026-01-01'},FS.get('profile')||{},{coach:{mode:'coach',code:'',name:''}}));
   });
@@ -61,7 +61,7 @@ const shot=(p,n)=>p.screenshot({path:OUT+'/'+n+'.png'});
   ok(await tp.evaluate(()=>{const id=Object.keys(FS.get('set').lclx)[0];return FS.get('progs').programs.some(p=>p.forClient===id)}),'программа клиента осталась в его карточке');
 
   // ----- тренер присылает новую программу -----
-  await tp.evaluate(()=>{const id=Object.keys(FS.get('set').lclx)[0];const src=window.FORMA_PROGRAMS[0].workouts;
+  await tp.evaluate(()=>{const id=Object.keys(FS.get('set').lclx)[0];const src=window.FORMA_START.map(t=>t.workouts[0]);
     window.postMessage({f:'forma',from:'work',t:'coach-prog',uid:id,kind:'prog',name:'Верх тела',data:{name:'Верх тела',desc:'',workouts:[{name:'Грудь и руки',ex:src[2].ex}]},key:'prog:p2'},'*')});
   await wait(4000);await shot(cp,'c3-new');
   ok(/Грудь и руки/.test(await hf()),'новая программа появилась у клиента и стоит в «Сегодня»');

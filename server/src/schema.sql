@@ -301,6 +301,9 @@ CREATE TABLE IF NOT EXISTS products (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- 1 янв 2027: soon = карточку видят все, купить и открыть нельзя
+ALTER TABLE products DROP CONSTRAINT IF EXISTS products_st_check;
+ALTER TABLE products ADD CONSTRAINT products_st_check CHECK (st IN ('me','gift','soon','sale'));
 -- у кого какая программа открыта; product_id '*' оставлен для Forma Плюс, until пусто = навсегда
 CREATE TABLE IF NOT EXISTS grants (
   product_id text NOT NULL,

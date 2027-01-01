@@ -51,10 +51,10 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
     const d = p.data, rows = (await db.query("SELECT * FROM videos WHERE prod=$1 AND ($2 OR status='ready') ORDER BY sort, created_at", [p.id, full === 'edit'])).rows;
     const tr = rows.filter((r) => r.kind === 'trailer' && r.status === 'ready').pop(), les = rows.filter((r) => r.kind === 'lesson');
     const o = { ...d, id: p.id, type: p.type, st: p.st, own: !!full, until: full && p.until ? new Date(p.until).getTime() : 0, trailer: tr ? { ...vid.exView(tr), sec: Math.round(tr.dur) } : null, coverUrl: img(p.id, d.cover), galUrls: d.gal.map((g) => img(p.id, g)),
-      lessons: les.map((r) => ({ id: r.id, name: r.title, desc: r.descr, sec: Math.round(r.dur), free: r.free, eqs: r.eqs, eqx: r.eqx, poster: r.status === 'ready' ? vid.poster(r) : '', ...(full === 'edit' ? { status: r.status, err: r.err, pct: vid.pct(r.id), sort: r.sort } : {}) })) };
+      lessons: les.map((r) => ({ id: r.id, name: r.title, desc: r.descr, sec: Math.round(r.dur), free: r.free && (!!full || p.st !== 'soon'), eqs: r.eqs, eqx: r.eqx, poster: r.status === 'ready' ? vid.poster(r) : '', ...(full === 'edit' ? { status: r.status, err: r.err, pct: vid.pct(r.id), sort: r.sort } : {}) })) };
     if (full === 'edit') { o.rev = p.rev; o.tr = rows.filter((r) => r.kind === 'trailer').map((r) => ({ id: r.id, status: r.status, err: r.err, pct: vid.pct(r.id) })).pop() || null; }
     else { delete o.cover; delete o.gal; }
-    if (!full && p.type === 'gym') o.workouts = d.workouts.map((w, i) => (i === 0 && d.free ? { ...w, free: true } : { id: w.id, name: w.name, wk: w.wk, eqs: w.eqs, eqx: w.eqx, n: w.ex.length, ex: [] }));
+    if (!full && p.type === 'gym') o.workouts = d.workouts.map((w, i) => (i === 0 && d.free && p.st !== 'soon' ? { ...w, free: true } : { id: w.id, name: w.name, wk: w.wk, eqs: w.eqs, eqx: w.eqx, n: w.ex.length, ex: [] }));
     return o;
   }
   const get = async (id) => (await db.query('SELECT * FROM products WHERE id=$1', [id])).rows[0];
@@ -68,7 +68,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
       const own = me || have.has(p.id) || have.has('*') && p.st === 'sale';
       const ends = [have.has(p.id) ? have.get(p.id) : 0, p.st === 'sale' && have.has('*') ? have.get('*') : 0].filter((x) => x !== 0);
       p.until = me || ends.includes(null) ? null : ends.sort((a, b) => new Date(b) - new Date(a))[0];      // навсегда важнее срока, иначе самый поздний срок
-      if (p.st === 'sale' || own) out.push(await view(p, own)); else if (p.id.startsWith('tpl-')) hide.push(p.id);   // снятая с продажи встроенная программа пропадает из «Готовых»
+      if (p.st === 'sale' || p.st === 'soon' || own) out.push(await view(p, own)); else if (p.id.startsWith('tpl-')) hide.push(p.id);   // снятая с продажи встроенная программа пропадает из «Готовых»
     }
     return { list: out, hide, plus: await plus(u, me) };
   });
@@ -113,7 +113,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
   route('GET', /^\/v1\/studio\/products\/([\w-]{1,40})$/, async ({ req, m }) => { await boss(req); return view(await need(m[1]), 'edit'); });
   route('POST', /^\/v1\/studio\/products$/, async ({ req, body }) => {
     const u = await boss(req), type = body.type === 'course' ? 'course' : 'gym', id = /^tpl-[a-z0-9-]{2,30}$/.test(body.id || '') ? body.id : 'p' + crypto.randomBytes(7).toString('hex'), d = clean(type, body.data);
-    const r = await db.query('INSERT INTO products(id,owner_id,type,data,st) VALUES($1,$2,$3,$4::jsonb,$5) ON CONFLICT (id) DO NOTHING RETURNING *', [id, u.id, type, JSON.stringify(d), id.startsWith('tpl-') ? 'sale' : 'me']);
+    const r = await db.query('INSERT INTO products(id,owner_id,type,data,st) VALUES($1,$2,$3,$4::jsonb,$5) ON CONFLICT (id) DO NOTHING RETURNING *', [id, u.id, type, JSON.stringify(d), body.st === 'soon' ? 'soon' : id.startsWith('tpl-') ? 'sale' : 'me']);
     if (!r.rows.length) throw new HttpError(409, 'exists'); return view(r.rows[0], 'edit');
   });
   route('PUT', /^\/v1\/studio\/products\/([\w-]{1,40})$/, async ({ req, m, body }) => {
@@ -124,8 +124,8 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
     return { rev: r.rows[0].rev };
   });
   route('POST', /^\/v1\/studio\/products\/([\w-]{1,40})\/state$/, async ({ req, m, body }) => {
-    const u = await boss(req), p = await need(m[1]); if (!['me', 'gift', 'sale'].includes(body.st)) throw bad('bad_state');
-    if (body.st !== 'me') { const n = p.type === 'gym' ? p.data.workouts.filter((w) => w.ex.length).length : Number((await db.query("SELECT count(*) AS n FROM videos WHERE prod=$1 AND kind='lesson' AND status='ready'", [p.id])).rows[0].n); if (!n) throw new HttpError(409, 'empty'); }
+    const u = await boss(req), p = await need(m[1]); if (!['me', 'gift', 'soon', 'sale'].includes(body.st)) throw bad('bad_state');
+    if (body.st === 'gift' || body.st === 'sale') { const n = p.type === 'gym' ? p.data.workouts.filter((w) => w.ex.length).length : Number((await db.query("SELECT count(*) AS n FROM videos WHERE prod=$1 AND kind='lesson' AND status='ready'", [p.id])).rows[0].n); if (!n) throw new HttpError(409, 'empty'); }
     await db.query('UPDATE products SET st=$2, updated_at=now() WHERE id=$1', [p.id, body.st]); await audit(u.id, 'studio.state', null, { id: p.id, st: body.st }); return { ok: true };
   });
   route('POST', /^\/v1\/studio\/products\/([\w-]{1,40})\/order$/, async ({ req, m, body }) => {
