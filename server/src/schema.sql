@@ -365,3 +365,45 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 CREATE TABLE IF NOT EXISTS ideas (id bigserial PRIMARY KEY, tpl text NOT NULL, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, text text NOT NULL, flag boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS rv_progress (tpl text NOT NULL, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, done int NOT NULL, total int NOT NULL, PRIMARY KEY (tpl, user_id));
+
+-- ===== Кабинет и ключи к нему (1 января 2027): Яндекс ID и VK ID узнают человека по постоянному номеру аккаунта, телефон необязателен =====
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bound_at  timestamptz;                 -- кабинет закреплён за человеком (есть вход), по ссылке тренера в него уже не попасть
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_ver int NOT NULL DEFAULT 0;      -- «Выйти везде»: старые токены перестают действовать
+UPDATE users SET bound_at=now() WHERE phone IS NOT NULL AND bound_at IS NULL AND deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS identities (
+  provider   text NOT NULL,                 -- yandex, vk
+  subject    text NOT NULL,                 -- постоянный номер аккаунта у провайдера
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
+
+-- начатые входы. Секрет (ticket) знает только приложение, начавшее вход; в базе лежит его хеш
+CREATE TABLE IF NOT EXISTS oauth_logins (
+  ticket_hash text PRIMARY KEY,
+  state       text NOT NULL UNIQUE,
+  provider    text NOT NULL,
+  verifier    text,
+  browser     text NOT NULL,                -- хеш cookie браузера, в котором вход начат
+  device      text NOT NULL DEFAULT '',
+  status      text NOT NULL DEFAULT 'wait' CHECK (status IN ('wait','busy','confirm','ok','done','denied','error')),
+  confirm_key text,
+  identity    jsonb,                        -- {subject, phone, name} от провайдера; стирается после входа
+  user_id     uuid,
+  expires_at  timestamptz NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- согласия: что, какая версия текста и когда
+CREATE TABLE IF NOT EXISTS consents (
+  id      bigserial PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind    text NOT NULL,
+  version text NOT NULL,
+  via     text NOT NULL DEFAULT '',
+  at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, kind, version)
+);

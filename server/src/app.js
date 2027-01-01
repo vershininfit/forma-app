@@ -84,8 +84,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
 
   async function userFromToken(tok) {
     const p = readToken(secret, tok); if (!p) return null;
-    const r = await db.query('SELECT id, role, name FROM users WHERE id=$1 AND deleted_at IS NULL', [p.sub]);
-    return r.rows[0] || null;
+    const r = await db.query('SELECT id, role, name, token_ver FROM users WHERE id=$1 AND deleted_at IS NULL', [p.sub]);
+    return r.rows[0] && r.rows[0].token_ver === (p.v || 0) ? r.rows[0] : null;   // после «Выйти везде» старые токены не действуют
   }
   async function auth(req) {
     const h = req.headers.authorization || '';
@@ -109,7 +109,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   }
   const needCoach = (u) => { if (u.role !== 'coach') throw new HttpError(403, 'coach_only'); };
   const ip = (req) => (trustProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '?';
-  const mint = (id) => signToken(secret, { sub: id, exp: Math.floor(Date.now() / 1000) + TOKEN_TTL });
+  const mint = (id, v = 0) => signToken(secret, { sub: id, exp: Math.floor(Date.now() / 1000) + TOKEN_TTL, ...(v ? { v } : {}) });
 
   async function activeLink(coachId, clientId) {
     const r = await db.query("SELECT id FROM links WHERE coach_id=$1 AND client_id=$2 AND status='active'", [coachId, clientId]);
@@ -123,22 +123,23 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   const route = (method, re, fn, opt = {}) => routes.push({ method, re, fn, raw: !!opt.raw });   // raw: тело запроса читает сам маршрут (загрузка видео)
 
   route('POST', /^\/v1\/auth\/device$/, async ({ req, body }) => {
-    if (!lim.hit('dev:' + ip(req), 30, 3600e3)) throw new HttpError(429, 'rate_limited');
+    if (!lim.hit('dev:' + ip(req), 200, 3600e3)) throw new HttpError(429, 'rate_limited');
     const id = typeof body.deviceId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.deviceId) ? body.deviceId : null;
     if (!id) throw bad('bad_device');
-    const found = await db.query('SELECT u.id, u.role FROM user_devices d JOIN users u ON u.id=d.user_id AND u.deleted_at IS NULL WHERE d.device_id=$1', [id]);
-    let u = found.rows[0] || (await db.query('SELECT id, role FROM users WHERE device_id=$1 AND deleted_at IS NULL', [id])).rows[0];
+    const found = await db.query('SELECT u.id, u.role, u.token_ver FROM user_devices d JOIN users u ON u.id=d.user_id AND u.deleted_at IS NULL WHERE d.device_id=$1', [id]);
+    let u = found.rows[0] || (await db.query('SELECT id, role, token_ver FROM users WHERE device_id=$1 AND deleted_at IS NULL', [id])).rows[0];
+    if (!u && body.only === true) throw new HttpError(404, 'no_account');   // кабинет был под входом, а вход закрыт: новый пустой не заводим
     if (!u) {
       const uid = crypto.randomUUID();
       await db.query("INSERT INTO users(id, device_id) VALUES($1,$2) ON CONFLICT (device_id) DO NOTHING", [uid, id]);
-      u = (await db.query('SELECT id, role FROM users WHERE device_id=$1', [id])).rows[0];
+      u = (await db.query('SELECT id, role, token_ver FROM users WHERE device_id=$1', [id])).rows[0];
     }
-    return { token: mint(u.id), userId: u.id, role: u.role };
+    return { token: mint(u.id, u.token_ver), userId: u.id, role: u.role };
   });
 
   route('GET', /^\/v1\/me$/, async ({ req }) => {
     const u = await auth(req);
-    const out = { userId: u.id, role: u.role, name: u.name, token: mint(u.id) };
+    const out = { userId: u.id, role: u.role, name: u.name, token: mint(u.id, u.token_ver) };
     if (u.role === 'coach') {
       const c = await db.query('SELECT invite_code, display_name FROM coaches WHERE user_id=$1', [u.id]);
       out.invite = c.rows[0]?.invite_code || null; out.displayName = c.rows[0]?.display_name || '';
@@ -193,7 +194,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     lim.reset(kU);
     await audit(u.id, 'coach.claim.ok', null, { codeId: hit.id, label: hit.label });
     for (const cid of out.notify || []) await emitTx(cid, 'client.unlinked', { clientId: u.id, by: 'client' });
-    return { role: 'coach', invite: out.invite, token: mint(u.id) };
+    return { role: 'coach', invite: out.invite, token: mint(u.id, u.token_ver) };
   });
 
   // Клиент вводит публичный код тренера. Ввод = согласие на доступ (текст версии CONSENT_V показывает приложение).
@@ -233,7 +234,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const wts = Array.isArray(body.weights) ? body.weights : [];
     if (sess.length > 200 || wts.length > 400) throw new HttpError(413, 'batch_too_large');
     if ((Object.keys(docs).length || sess.length || wts.length) && !(await syncAllowed(db, u.id))) throw new HttpError(403, 'sync_not_enabled');
-    const res = { docs: {}, conflicts: [], sessions: 0, weights: 0 };
+    const res = { docs: {}, conflicts: [], sessions: 0, updated: 0, weights: 0 };
     const touched = [], newSess = [];
     const evs = await db.tx(async (t) => {
       for (const key of Object.keys(docs)) {
@@ -256,8 +257,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       for (const s of sess) {
         if (!s || typeof s !== 'object' || typeof s.id !== 'string' || s.id.length > 64 || !validDate(s.d)) throw bad('bad_session');
         const json = JSON.stringify(s); if (json.length > 64 * 1024) throw new HttpError(413, 'session_too_large');
-        const r = await t.query('INSERT INTO sessions(user_id,id,d,payload) VALUES($1,$2,$3::date,$4::jsonb) ON CONFLICT (user_id,id) DO NOTHING RETURNING id', [u.id, s.id, s.d, json]);
-        res.sessions += r.rows.length; if (r.rows.length) newSess.push(s);
+        const r = await t.query('INSERT INTO sessions(user_id,id,d,payload) VALUES($1,$2,$3::date,$4::jsonb) ON CONFLICT (user_id,id) DO UPDATE SET d=EXCLUDED.d, payload=EXCLUDED.payload WHERE sessions.payload IS DISTINCT FROM EXCLUDED.payload RETURNING (xmax = 0) AS fresh', [u.id, s.id, s.d, json]);
+        if (r.rows.length && r.rows[0].fresh) { res.sessions++; newSess.push(s); } else if (r.rows.length) res.updated++;   // исправленная тренировка заменяет прежнюю, пуш тренеру второй раз не уходит
       }
       for (const w of wts) {
         const v = Number(w && w.v); if (!w || !validDate(w.d) || !(v > 20 && v < 400)) throw bad('bad_weight');
@@ -265,7 +266,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
         res.weights += r.rows.length;
       }
       const out = [];
-      if (res.sessions || res.weights || touched.length) {
+      if (res.sessions || res.updated || res.weights || touched.length) {
         const lk = (await t.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [u.id])).rows[0];
         if (lk) out.push([lk.coach_id, await emit(t, lk.coach_id, 'client.updated', { clientId: u.id, sessions: res.sessions, weights: res.weights, docs: touched })]);
       }
@@ -481,7 +482,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const u = await auth(req);
     const lk = (await db.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [u.id])).rows;
     const cl = (await db.query("SELECT client_id FROM links WHERE coach_id=$1 AND status='active'", [u.id])).rows;
-    await db.query('UPDATE users SET deleted_at=now(), device_id=NULL, email=NULL, phone=NULL, pprofile=NULL, pprofile_at=NULL, name=$2 WHERE id=$1', [u.id, '']);
+    await db.query('UPDATE users SET deleted_at=now(), device_id=NULL, email=NULL, phone=NULL, bound_at=NULL, pprofile=NULL, pprofile_at=NULL, name=$2 WHERE id=$1', [u.id, '']);
     await db.query('DELETE FROM docs WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM weights WHERE user_id=$1', [u.id]);
@@ -491,6 +492,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM invites WHERE coach_id=$1 OR user_id=$1', [u.id]);
     await db.query('DELETE FROM user_devices WHERE user_id=$1', [u.id]);
     for (const x of ['grants', 'shop_ev', 'crm_notes', 'reviews', 'ideas', 'rv_progress', 'plus_log']) await db.query('DELETE FROM ' + x + ' WHERE user_id=$1', [u.id]);   // продажи остаются для учёта, имя уже стёрто
+    await db.query('DELETE FROM identities WHERE user_id=$1', [u.id]);
+    await db.query('DELETE FROM push_subs WHERE user_id=$1', [u.id]);
     await db.query("UPDATE links SET status=CASE WHEN client_id=$1 THEN 'revoked_by_client' ELSE 'removed_by_coach' END, ended_at=now() WHERE (client_id=$1 OR coach_id=$1) AND status='active'", [u.id]);
     await db.query('DELETE FROM coaches WHERE user_id=$1', [u.id]);
     await audit(u.id, 'account.delete', null);
@@ -541,54 +544,106 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('UPDATE otps SET used=true WHERE id=$1', [o.id]);
     return phoneSession(req, phone, 'sms');
   });
-  // Кабинет по ссылке (без входа) -> прежний аккаунт с этим телефоном: тренировки, вес, программы и связь с тренером переезжают.
-  async function mergeCabinet(from, to) {
-    await db.tx(async (t) => {
-      const ok = (await t.query('SELECT 1 FROM users u WHERE u.id=$1 AND u.phone IS NULL AND u.deleted_at IS NULL AND EXISTS (SELECT 1 FROM invites i WHERE i.user_id=u.id)', [from])).rows.length;
-      if (!ok) return;
-      await t.query('INSERT INTO sessions(user_id,id,d,payload,created_at) SELECT $2,id,d,payload,created_at FROM sessions WHERE user_id=$1 ON CONFLICT (user_id,id) DO NOTHING', [from, to]);
-      await t.query('INSERT INTO weights(user_id,d,v) SELECT $2,d,v FROM weights WHERE user_id=$1 ON CONFLICT (user_id,d) DO NOTHING', [from, to]);
-      await t.query('INSERT INTO docs(user_id,key,rev,value) SELECT $2,key,rev,value FROM docs WHERE user_id=$1 ON CONFLICT (user_id,key) DO NOTHING', [from, to]);
-      await t.query('UPDATE cal_feeds SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM cal_feeds WHERE user_id=$2)', [from, to]);   // подписка на календарь переезжает вместе с кабинетом
-      await t.query('UPDATE coach_items SET client_id=$2 WHERE client_id=$1', [from, to]);
-      await t.query('UPDATE online_sessions SET client_id=$2 WHERE client_id=$1', [from, to]);
-      if (!(await t.query("SELECT 1 FROM links WHERE client_id=$1 AND status='active'", [to])).rows.length) await t.query("UPDATE links SET client_id=$2 WHERE client_id=$1 AND status='active'", [from, to]);
-      else await t.query("UPDATE links SET status='revoked_by_client', ended_at=now() WHERE client_id=$1 AND status='active'", [from]);
-      await t.query('UPDATE invites SET user_id=$2 WHERE user_id=$1', [from, to]);
-      await t.query('UPDATE user_devices SET user_id=$2 WHERE user_id=$1', [from, to]);
-      await t.query('DELETE FROM sessions WHERE user_id=$1', [from]);
-      await t.query('DELETE FROM weights WHERE user_id=$1', [from]);
-      await t.query('DELETE FROM docs WHERE user_id=$1', [from]);
-      await t.query('UPDATE users SET deleted_at=now() WHERE id=$1', [from]);
-      const lk = (await t.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [to])).rows[0];
-      if (lk) await emit(t, lk.coach_id, 'client.linked', { clientId: to });
-    });
+  // Гостевой кабинет (без входа) -> прежний кабинет человека: тренировки, вес, программы и связь с тренером переезжают.
+  async function mergeCabinet(t, from, to) {
+    const ok = (await t.query("SELECT 1 FROM users WHERE id=$1 AND bound_at IS NULL AND deleted_at IS NULL AND role<>'coach' FOR UPDATE", [from])).rows.length;
+    if (!ok || from === to) return [];
+    await moveShop(t, from, to);
+    await t.query('INSERT INTO sessions(user_id,id,d,payload,created_at) SELECT $2,id,d,payload,created_at FROM sessions WHERE user_id=$1 ON CONFLICT (user_id,id) DO NOTHING', [from, to]);
+    await t.query('INSERT INTO weights(user_id,d,v) SELECT $2,d,v FROM weights WHERE user_id=$1 ON CONFLICT (user_id,d) DO NOTHING', [from, to]);
+    await t.query('INSERT INTO docs(user_id,key,rev,value) SELECT $2,key,rev,value FROM docs WHERE user_id=$1 ON CONFLICT (user_id,key) DO NOTHING', [from, to]);
+    await t.query('UPDATE cal_feeds SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM cal_feeds WHERE user_id=$2)', [from, to]);   // подписка на календарь переезжает вместе с кабинетом
+    await t.query('UPDATE push_subs SET user_id=$2 WHERE user_id=$1', [from, to]);
+    await t.query('UPDATE coach_items SET client_id=$2 WHERE client_id=$1', [from, to]);
+    await t.query('UPDATE program_codes SET redeemed_by=$2 WHERE redeemed_by=$1', [from, to]);
+    await t.query('UPDATE online_sessions SET client_id=$2 WHERE client_id=$1', [from, to]);
+    const evs = [];
+    const old = (await t.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [from])).rows[0];
+    if (!(await t.query("SELECT 1 FROM links WHERE client_id=$1 AND status='active'", [to])).rows.length) await t.query("UPDATE links SET client_id=$2 WHERE client_id=$1 AND status='active'", [from, to]);
+    else if (old) {
+      await t.query("UPDATE links SET status='revoked_by_client', ended_at=now() WHERE client_id=$1 AND status='active'", [from]);
+      evs.push([old.coach_id, await emit(t, old.coach_id, 'client.unlinked', { clientId: from, by: 'merge' })]);
+    }
+    await t.query('UPDATE invites SET user_id=$2 WHERE user_id=$1', [from, to]);
+    await t.query('UPDATE user_devices SET user_id=$2 WHERE user_id=$1', [from, to]);
+    await t.query('DELETE FROM sessions WHERE user_id=$1', [from]);
+    await t.query('DELETE FROM weights WHERE user_id=$1', [from]);
+    await t.query('DELETE FROM docs WHERE user_id=$1', [from]);
+    await t.query('UPDATE users SET deleted_at=now(), device_id=NULL WHERE id=$1', [from]);
+    const lk = (await t.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [to])).rows[0];
+    if (lk) evs.push([lk.coach_id, await emit(t, lk.coach_id, 'client.linked', { clientId: to })]);
+    return evs;
   }
-  // Общий вход по подтверждённому номеру (SMS-код, Telegram, VK ID, Яндекс ID).
-  // Кто входит: аккаунт с этим телефоном (вернулся после переустановки) или текущий гостевой аккаунт устройства, или новый.
   // Открытые программы переезжают на аккаунт с телефоном, даже если остальной кабинет не переносится (подарок открыли до входа). Больший срок побеждает.
-  async function moveShop(from, to) {
-    await db.tx(async (t) => {
-      await t.query('INSERT INTO grants(product_id,user_id,until,src,created_at) SELECT product_id,$2,until,src,created_at FROM grants WHERE user_id=$1 ON CONFLICT (product_id,user_id) DO UPDATE SET until=CASE WHEN grants.until IS NULL OR EXCLUDED.until IS NULL THEN NULL ELSE greatest(grants.until, EXCLUDED.until) END', [from, to]);
-      await t.query('DELETE FROM grants WHERE user_id=$1', [from]);
-      await t.query('INSERT INTO shop_ev SELECT product_id,$2,k,ref,d FROM shop_ev WHERE user_id=$1 ON CONFLICT DO NOTHING', [from, to]); await t.query('DELETE FROM shop_ev WHERE user_id=$1', [from]);
-      await t.query('UPDATE sales SET user_id=$2 WHERE user_id=$1', [from, to]); await t.query('UPDATE gifts SET used_by=$2 WHERE used_by=$1', [from, to]);
-      await t.query('UPDATE reviews r SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.user_id=$2 AND x.tpl=r.tpl)', [from, to]); await t.query('UPDATE ideas SET user_id=$2 WHERE user_id=$1', [from, to]); await t.query('UPDATE plus_log SET user_id=$2 WHERE user_id=$1', [from, to]);
-    });
+  async function moveShop(t, from, to) {
+    await t.query('INSERT INTO grants(product_id,user_id,until,src,created_at) SELECT product_id,$2,until,src,created_at FROM grants WHERE user_id=$1 ON CONFLICT (product_id,user_id) DO UPDATE SET until=CASE WHEN grants.until IS NULL OR EXCLUDED.until IS NULL THEN NULL ELSE greatest(grants.until, EXCLUDED.until) END', [from, to]);
+    await t.query('DELETE FROM grants WHERE user_id=$1', [from]);
+    await t.query('INSERT INTO shop_ev SELECT product_id,$2,k,ref,d FROM shop_ev WHERE user_id=$1 ON CONFLICT DO NOTHING', [from, to]); await t.query('DELETE FROM shop_ev WHERE user_id=$1', [from]);
+    await t.query('UPDATE sales SET user_id=$2 WHERE user_id=$1', [from, to]); await t.query('UPDATE gifts SET used_by=$2 WHERE used_by=$1', [from, to]);
+    await t.query('UPDATE reviews r SET user_id=$2 WHERE user_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.user_id=$2 AND x.tpl=r.tpl)', [from, to]); await t.query('UPDATE ideas SET user_id=$2 WHERE user_id=$1', [from, to]); await t.query('UPDATE plus_log SET user_id=$2 WHERE user_id=$1', [from, to]);
   }
+  const curUser = async (req) => { const h = req.headers.authorization || ''; return h.startsWith('Bearer ') ? userFromToken(h.slice(7)) : null; };
+  // Что приложение получает после входа. Устройство запоминается, чтобы вход не слетал.
+  async function sessionOut(uid, { restored, phone, via, deviceId }) {
+    const dev = typeof deviceId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(deviceId) ? deviceId : null;
+    if (dev) await db.query('INSERT INTO user_devices(device_id,user_id) VALUES($1,$2) ON CONFLICT (device_id) DO UPDATE SET user_id=EXCLUDED.user_id', [dev, uid]);
+    const u = (await db.query('SELECT role, name, phone, token_ver, pprofile IS NOT NULL AS has_profile FROM users WHERE id=$1', [uid])).rows[0];
+    await audit(uid, 'login', null, { restored, via });
+    return { token: mint(uid, u.token_ver), userId: uid, role: u.role, name: u.name, bound: true, restored, phone: phone || u.phone || null, hasProfile: !!u.has_profile };   // restored: кабинет найден, данные с сервера возвращаются на телефон
+  }
+  // Вход по подтверждённому номеру (SMS-код, Telegram).
+  // Кто входит: кабинет с этим телефоном, или текущий гостевой кабинет устройства, или новый.
   async function phoneSession(req, phone, via) {
-    let cur = null; const h = req.headers.authorization || '';
-    if (h.startsWith('Bearer ')) cur = await userFromToken(h.slice(7));
-    const owner = (await db.query('SELECT id, role FROM users WHERE phone=$1 AND deleted_at IS NULL', [phone])).rows[0];
-    let uid, restored = false;
-    if (owner) { uid = owner.id; restored = !cur || cur.id !== owner.id; if (cur && cur.id !== owner.id && cur.role !== 'coach' && owner.role !== 'coach') { const anon = !(await db.query('SELECT phone FROM users WHERE id=$1', [cur.id])).rows[0].phone; if (anon) await moveShop(cur.id, owner.id); await mergeCabinet(cur.id, owner.id); } }
-    else if (cur) { await db.query('UPDATE users SET phone=$2 WHERE id=$1', [cur.id, phone]); uid = cur.id; }
-    else { uid = crypto.randomUUID(); await db.query('INSERT INTO users(id, phone) VALUES($1,$2)', [uid, phone]); }
-    const u = (await db.query('SELECT role, pprofile IS NOT NULL AS has_profile FROM users WHERE id=$1', [uid])).rows[0];
-    await audit(uid, 'phone.login', null, { restored, via });
-    return { token: mint(uid), userId: uid, role: u.role, restored, phone, hasProfile: !!u.has_profile };   // restored: аккаунт найден по телефону, данные с сервера побеждают локальные пустые
+    const cur = await curUser(req);
+    const out = await db.tx(async (t) => {
+      await t.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['phone:' + phone]);
+      const owner = (await t.query('SELECT id, role FROM users WHERE phone=$1 AND deleted_at IS NULL', [phone])).rows[0];
+      if (owner && cur && cur.id !== owner.id && cur.role === 'coach' && !(await t.query('SELECT 1 FROM users WHERE id=$1 AND bound_at IS NOT NULL', [cur.id])).rows.length) throw new HttpError(409, 'taken');
+      if (owner) return { uid: owner.id, restored: !cur || cur.id !== owner.id, evs: cur && cur.id !== owner.id && owner.role !== 'coach' ? await mergeCabinet(t, cur.id, owner.id) : [] };
+      const free = cur && (await t.query('SELECT 1 FROM users WHERE id=$1 AND phone IS NULL', [cur.id])).rows.length;
+      const uid = free ? cur.id : crypto.randomUUID();
+      if (free) await t.query('UPDATE users SET phone=$2, bound_at=COALESCE(bound_at, now()) WHERE id=$1', [uid, phone]);
+      else await t.query('INSERT INTO users(id, phone, bound_at) VALUES($1,$2,now())', [uid, phone]);
+      return { uid, restored: false, evs: [] };
+    });
+    for (const [to, ev] of out.evs) deliver(to, ev);
+    return sessionOut(out.uid, { restored: out.restored, phone, via });
   }
-  installLogin({ db, route, auth, bad, HttpError, lim, ip, normPhone, phoneSession, audit, cfg: login, log });
+  // Вход через Яндекс ID / VK ID. id = {provider, subject, phone, name}. Вызывается внутри транзакции t.
+  //   1) аккаунт провайдера уже привязан -> его кабинет; 2) совпал телефон -> кабинет с этим телефоном, способ привязывается;
+  //   3) иначе: link — привязать к текущему кабинету; гость -> кабинет закрепляется за человеком; «вернуться» без кабинета -> new (решает человек).
+  async function identitySession(t, cur, id, { link, returning, create, consent }) {
+    await t.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id.provider + ':' + id.subject]);
+    const mine = cur ? (await t.query('SELECT id, role, bound_at, phone FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [cur.id])).rows[0] : null;
+    let owner = (await t.query('SELECT u.id, u.role, u.phone FROM identities i JOIN users u ON u.id=i.user_id AND u.deleted_at IS NULL WHERE i.provider=$1 AND i.subject=$2', [id.provider, id.subject])).rows[0];
+    if (link) {
+      if (!mine || !mine.bound_at) throw new HttpError(401, 'unauthorized');
+      if (owner && owner.id !== mine.id) return { status: 'taken' };
+      owner = mine;
+    } else if (!owner && id.phone) owner = (await t.query('SELECT id, role, phone FROM users WHERE phone=$1 AND deleted_at IS NULL', [id.phone])).rows[0];
+    let uid, restored = false, evs = [];
+    if (owner) {
+      uid = owner.id; restored = !mine || mine.id !== owner.id;
+      if (restored && mine && mine.role === 'coach' && !mine.bound_at) return { status: 'taken' };   // иначе тренер потерял бы свой кабинет без входа
+      if (restored && mine && owner.role !== 'coach') evs = await mergeCabinet(t, mine.id, owner.id);
+    } else {
+      if (returning && !create) return { status: 'new' };
+      if (mine && !mine.bound_at) { uid = mine.id; await t.query('UPDATE users SET bound_at=now() WHERE id=$1', [uid]); }
+      else { uid = crypto.randomUUID(); await t.query('INSERT INTO users(id, bound_at) VALUES($1, now())', [uid]); }
+    }
+    await t.query('INSERT INTO identities(provider,subject,user_id) VALUES($1,$2,$3) ON CONFLICT (provider,subject) DO UPDATE SET user_id=EXCLUDED.user_id, last_at=now()', [id.provider, id.subject, uid]);
+    if (id.phone) await t.query('UPDATE users SET phone=$2 WHERE id=$1 AND phone IS NULL AND NOT EXISTS (SELECT 1 FROM users WHERE phone=$2)', [uid, id.phone]);
+    if (id.name) await t.query("UPDATE users SET name=$2 WHERE id=$1 AND name=''", [uid, id.name]);
+    if (consent) await t.query("INSERT INTO consents(user_id,kind,version,via) VALUES($1,'privacy',$2,$3) ON CONFLICT DO NOTHING", [uid, consent, id.provider]);
+    return { status: 'ok', uid, restored, evs };
+  }
+  async function logoutAll(uid) {
+    await db.query('UPDATE users SET token_ver=token_ver+1, device_id=NULL WHERE id=$1', [uid]);
+    await db.query('DELETE FROM user_devices WHERE user_id=$1', [uid]);
+    await db.query('DELETE FROM push_subs WHERE user_id=$1', [uid]);
+    kick(uid, 'logout');
+  }
+  installLogin({ db, route, auth, bad, HttpError, lim, ip, normPhone, phoneSession, identitySession, sessionOut, curUser, deliver, logoutAll, audit, cfg: login, log });
 
   // ---------- персональные промокоды программ ----------
   const CODE_RE = /^[A-ZА-ЯЁ0-9_-]{6,24}$/;
@@ -724,7 +779,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       let uid = inv && inv.user_id;
       if (uid && !(await t.query('SELECT 1 FROM users WHERE id=$1 AND deleted_at IS NULL', [uid])).rows.length) uid = null;   // клиент удалил аккаунт: заводим новый кабинет
       if (!uid) { uid = crypto.randomUUID(); await t.query('INSERT INTO users(id, name) VALUES($1,$2)', [uid, name]); }
-      const bound = !!(await t.query('SELECT phone FROM users WHERE id=$1', [uid])).rows[0].phone;
+      const bound = !!(await t.query('SELECT bound_at FROM users WHERE id=$1', [uid])).rows[0].bound_at;
       const keep = inv && inv.user_id === uid && !inv.revoked && inv.live && inv.opens < INV_OPENS;
       const code = keep ? inv.code : invCode();
       const r = await t.query(`INSERT INTO invites(coach_id,local_key,user_id,code,name,items,expires_at) VALUES($1,$2,$3,$4,$5,$6::jsonb, now() + ($7 || ' days')::interval)
@@ -743,7 +798,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   route('GET', /^\/v1\/coach\/invites$/, async ({ req }) => {
     const u = await auth(req); needCoach(u);
     const r = await db.query(`SELECT i.local_key, i.user_id, i.code, i.name, i.opens, i.created_at, i.expires_at, i.opened_at, i.revoked, (i.expires_at > now()) AS live,
-        (x.phone IS NOT NULL) AS bound, x.deleted_at IS NOT NULL AS deleted,
+        (x.bound_at IS NOT NULL) AS bound, x.deleted_at IS NOT NULL AS deleted,
         EXISTS (SELECT 1 FROM links l WHERE l.coach_id=i.coach_id AND l.client_id=i.user_id AND l.status='active') AS linked,
         (SELECT max(s.d)::text FROM sessions s WHERE s.user_id=i.user_id) AS last
       FROM invites i JOIN users x ON x.id=i.user_id WHERE i.coach_id=$1 ORDER BY i.id DESC LIMIT 500`, [u.id]);
@@ -764,18 +819,18 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const out = await db.tx(async (t) => {
       const i = (await t.query('SELECT *, (expires_at > now()) AS live FROM invites WHERE code=$1 FOR UPDATE', [code])).rows[0];
       if (!i || i.revoked) throw new HttpError(404, 'code_not_found');
-      const cab = (await t.query('SELECT id, phone, name FROM users WHERE id=$1 AND deleted_at IS NULL', [i.user_id])).rows[0];
+      const cab = (await t.query('SELECT id, bound_at, name FROM users WHERE id=$1 AND deleted_at IS NULL', [i.user_id])).rows[0];
       if (!cab) throw new HttpError(404, 'code_not_found');
       const own = cur && cur.id === cab.id;
       if (!own && !i.live) throw new HttpError(410, 'link_expired');
       let target = cab.id, mode = 'cabinet';
       if (cur && !own) {
-        const real = (await t.query(`SELECT 1 FROM users u WHERE u.id=$1 AND (u.phone IS NOT NULL OR u.backup OR EXISTS (SELECT 1 FROM sessions s WHERE s.user_id=u.id)
+        const real = (await t.query(`SELECT 1 FROM users u WHERE u.id=$1 AND (u.bound_at IS NOT NULL OR u.backup OR EXISTS (SELECT 1 FROM sessions s WHERE s.user_id=u.id)
           OR EXISTS (SELECT 1 FROM links l WHERE l.client_id=u.id AND l.status='active'))`, [cur.id])).rows.length > 0;
         if (real || body.hasData === true) { target = cur.id; mode = 'attach'; }
       }
       if (mode === 'cabinet' && !own) {
-        if (cab.phone) throw new HttpError(403, 'login_required');            // кабинет уже под входом: по ссылке в него не попасть
+        if (cab.bound_at) throw new HttpError(403, 'login_required');            // кабинет уже под входом: по ссылке в него не попасть
         if (i.opens >= INV_OPENS) throw new HttpError(410, 'link_used');
       }
       const link = (await t.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [target])).rows[0];
@@ -783,7 +838,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
       const linked = !link || link.coach_id === i.coach_id;
       const first = !i.opened_at;
       await t.query('UPDATE invites SET opens=opens+$2, opened_at=COALESCE(opened_at, now()) WHERE id=$1', [i.id, own ? 0 : 1]);
-      if (mode === 'attach' && !cab.phone) {                                     // пустой кабинет больше не нужен
+      if (mode === 'attach' && !cab.bound_at) {                                     // пустой кабинет больше не нужен
         const empty = !(await t.query("SELECT 1 FROM sessions WHERE user_id=$1 UNION SELECT 1 FROM links WHERE client_id=$1 AND status='active'", [cab.id])).rows.length;
         if (empty) { await t.query('UPDATE invites SET user_id=$2 WHERE id=$1', [i.id, target]); await t.query('UPDATE users SET deleted_at=now() WHERE id=$1', [cab.id]); }
       }
@@ -798,12 +853,12 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const dev = typeof body.deviceId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.deviceId) ? body.deviceId : null;
     if (dev) await db.query('INSERT INTO user_devices(device_id,user_id) VALUES($1,$2) ON CONFLICT (device_id) DO UPDATE SET user_id=EXCLUDED.user_id', [dev, out.target]);
     const cursor = Number((await db.query('SELECT COALESCE(max(id),0) AS n FROM events WHERE to_user=$1', [out.target])).rows[0].n);
-    return { ok: true, mode: out.mode, token: mint(out.target), userId: out.target, linked: out.linked, name: out.name, items: out.items, coach: out.coach, cursor };
+    return { ok: true, mode: out.mode, token: mint(out.target, (await db.query('SELECT token_ver FROM users WHERE id=$1', [out.target])).rows[0].token_ver), userId: out.target, linked: out.linked, name: out.name, items: out.items, coach: out.coach, cursor };
   });
   // Посмотреть, кто и что прислал, до согласия (без открытия кабинета и без расхода попыток).
   route('GET', /^\/v1\/join\/([A-Za-z0-9]{10})$/, async ({ req, m }) => {
     if (!lim.hit('joinp:ip:' + ip(req), 60, 600e3)) throw new HttpError(429, 'rate_limited', { retryAfterSec: 600 });
-    const i = (await db.query(`SELECT i.name, i.items, i.revoked, i.opens, (i.expires_at > now()) AS live, (x.phone IS NOT NULL) AS bound, c.display_name AS coach
+    const i = (await db.query(`SELECT i.name, i.items, i.revoked, i.opens, (i.expires_at > now()) AS live, (x.bound_at IS NOT NULL) AS bound, c.display_name AS coach
       FROM invites i JOIN users x ON x.id=i.user_id AND x.deleted_at IS NULL LEFT JOIN coaches c ON c.user_id=i.coach_id WHERE i.code=$1`, [m[1].toUpperCase()])).rows[0];
     if (!i || i.revoked) throw new HttpError(404, 'code_not_found');
     return { name: i.name, coach: i.coach || 'Тренер', items: i.items, state: i.bound ? 'bound' : !i.live ? 'expired' : i.opens >= INV_OPENS ? 'used' : 'open' };
@@ -879,6 +934,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new HttpError(413, 'body_too_large'); chunks.push(c); }
     if (!n) return {};
+    if (/^application\/x-www-form-urlencoded/.test(req.headers['content-type'] || '')) return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
     try { const b = JSON.parse(Buffer.concat(chunks).toString('utf8')); return b && typeof b === 'object' ? b : {}; }
     catch { throw bad('bad_json'); }
   }
@@ -896,6 +952,12 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
         const out = await r.fn({ req, res, url, m, body, cors });
         if (out && out.__sent) return;
         if (out && typeof out.__ics === 'string') { res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, no-cache', ...cors }); return res.end(out.__ics); }
+        if (out && out.__page) {   // страница возврата от Яндекс ID / VK ID: без скриптов и чужих файлов
+          const p = out.__page, hd = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' };
+          if (p.to) { res.writeHead(302, { ...hd, location: p.to }); return res.end(); }
+          res.writeHead(200, { ...hd, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" }); return res.end(p.html);
+        }
+        if (out && out.__cookie) { const { __cookie, ...rest } = out; return send(200, rest, { 'set-cookie': __cookie }); }
         return send(200, out);
       }
       send(404, { error: 'not_found' });
