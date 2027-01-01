@@ -77,13 +77,13 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
   const phoneHash = (ph) => crypto.createHmac('sha256', secret + ':plus').update(ph).digest('hex');
   // кто это: телефон и аккаунты Яндекс/VK. Пробный период даётся, только если ни один из них ещё не использован
   const marks = async (id) => { const ph = (await db.query('SELECT phone FROM users WHERE id=$1', [id])).rows[0]?.phone, r = (await db.query('SELECT provider, subject FROM identities WHERE user_id=$1', [id])).rows; return [...(ph ? [ph] : []), ...r.map((x) => x.provider + ':' + x.subject)].map(phoneHash); };
-  const cfg = async () => (await db.query('SELECT trial, price, buy FROM plus_cfg WHERE id=1')).rows[0];
+  const cfg = async () => (await db.query('SELECT trial, price, buy, year, buy_year AS "buyYear", trio, buy_trio AS "buyTrio" FROM plus_cfg WHERE id=1')).rows[0];
   const onSale = async () => Number((await db.query("SELECT count(*) AS n FROM products WHERE st='sale'")).rows[0].n);
   async function plus(u, me) {
     const c = await cfg(), g = (await db.query("SELECT until, src FROM grants WHERE user_id=$1 AND product_id='*'", [u.id])).rows[0], ph = await marks(u.id);
     const active = me || !!g && (!g.until || new Date(g.until) > new Date());
     const used = ph.length > 0 && (await db.query('SELECT 1 FROM plus_trials WHERE phone_hash = ANY($1::text[])', [ph])).rows.length > 0;
-    return { days: TRIAL_DAYS, trial: c.trial && !used && !active && await onSale() > 0, used, active, src: g ? g.src : '', until: g && g.until ? new Date(g.until).getTime() : 0, price: c.price, buy: c.buy, login: ph.length > 0 };
+    return { days: TRIAL_DAYS, trial: c.trial && !used && !active && await onSale() > 0, used, active, src: g ? g.src : '', until: g && g.until ? new Date(g.until).getTime() : 0, price: c.price, buy: c.buy, year: c.year, buyYear: c.buyYear, trio: c.trio, buyTrio: c.buyTrio, login: ph.length > 0 };
   }
   route('GET', /^\/v1\/plus$/, async ({ req }) => { const u = await auth(req); return plus(u, await own.isOpen(req, u)); });
   route('POST', /^\/v1\/plus\/trial$/, async ({ req }) => {
@@ -100,10 +100,11 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
     await audit(u.id, 'plus.trial', null, {}); return { until: new Date(until).getTime() };
   });
   route('PUT', /^\/v1\/studio\/plus$/, async ({ req, body }) => {
-    const u = await boss(req), buy = str(body.buy, 300); if (buy && !/^https:\/\/[^\s"'<>]+$/.test(buy)) throw bad('bad_link');
-    const was = await cfg(); if (was.buy !== buy || was.price !== int(body.price, 0, 99999, 1490)) await boss(req, sure);      // подмена ссылки на оплату уводит деньги
+    const u = await boss(req), was = await cfg(), link = (x) => { const v = str(x, 300); if (v && !/^https:\/\/[^\s"'<>]+$/.test(v)) throw bad('bad_link'); return v; };
+    const c = { price: int(body.price, 0, 99999, 1490), buy: link(body.buy), year: int(body.year, 0, 999999, was.year), buyYear: body.buyYear === undefined ? was.buyYear : link(body.buyYear), trio: int(body.trio, 0, 999999, was.trio), buyTrio: body.buyTrio === undefined ? was.buyTrio : link(body.buyTrio) };
+    if (Object.keys(c).some((k) => c[k] !== was[k])) await boss(req, sure);      // подмена ссылки на оплату уводит деньги
     if (body.trial === true && !(await onSale())) throw new HttpError(409, 'nothing_on_sale');
-    await db.query('UPDATE plus_cfg SET trial=$1, price=$2, buy=$3 WHERE id=1', [body.trial === true, int(body.price, 0, 99999, 1490), buy]); await audit(u.id, 'plus.cfg', null, { trial: body.trial === true }); return { ok: true };
+    await db.query('UPDATE plus_cfg SET trial=$1, price=$2, buy=$3, year=$4, buy_year=$5, trio=$6, buy_trio=$7 WHERE id=1', [body.trial === true, c.price, c.buy, c.year, c.buyYear, c.trio, c.buyTrio]); await audit(u.id, 'plus.cfg', null, { trial: body.trial === true }); return { ok: true };
   });
   const plusStat = async () => ({ ...(await cfg()), days: TRIAL_DAYS, ...(await db.query("SELECT count(*) FILTER (WHERE src='trial' AND until>now())::int AS now, count(*) FILTER (WHERE src<>'trial' AND (until IS NULL OR until>now()))::int AS paid, (SELECT count(*)::int FROM plus_trials) AS tried FROM grants WHERE product_id='*'")).rows[0] });
 
