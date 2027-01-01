@@ -7,6 +7,7 @@ import { memDb, pgPool } from '../src/db.js';
 import { hashCode } from '../src/auth.js';
 import { weekText, remindHour, todayText } from '../src/sched.js';
 import { declarative } from '../src/push.js';
+import { softKey } from './softkey.js';
 
 // TEST_DATABASE_URL=postgres://... прогоняет те же проверки на настоящем PostgreSQL (схема пересоздаётся)
 let db;
@@ -609,10 +610,19 @@ srv2.close(); app2.close();
     const dir = fs.mkdtempSync(pth.join(os.tmpdir(), 'fv-')), src = (n, size, extra = []) => { const f = pth.join(dir, n); spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=' + size + ':rate=30:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', ...extra, '-shortest', f]); return fs.readFileSync(f); };
     const A2 = createApp({ db, secret: 'x'.repeat(40), video: { dir: pth.join(dir, 'store') }, log: () => {} }); await A2.video.ready;
     const S2 = http.createServer(A2.handler); await new Promise((r) => S2.listen(0, r)); const B2 = 'http://127.0.0.1:' + S2.address().port;
-    const q = async (method, p, tok, body, raw) => { const r = await fetch(B2 + p, { method, headers: { ...(raw ? {} : { 'content-type': 'application/json' }), ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: raw || (body ? JSON.stringify(body) : undefined) }); return { s: r.status, b: await r.json().catch(() => ({})) }; };
+    const jar = new Map(), ck = (t) => Object.entries(jar.get(t) || {}).map(([k, v]) => k + '=' + v).join('; ');      // у каждого устройства свои cookie
+    const q = async (method, p, tok, body, raw) => { const r = await fetch(B2 + p, { method, headers: { ...(raw ? {} : { 'content-type': 'application/json' }), ...(tok ? { authorization: 'Bearer ' + tok } : {}), cookie: ck(tok) }, body: raw || (body ? JSON.stringify(body) : undefined) }); const b = await r.json().catch(() => ({})), sc = r.headers.get('set-cookie'); if (sc) { assert.match(sc, /HttpOnly; Secure; SameSite=Strict/); const t = tok || b.token, [k, v] = sc.split(';')[0].split('='); jar.set(t, { ...jar.get(t), [k]: v }); } return { s: r.status, b }; };
     const dev = async (d) => (await q('POST', '/v1/auth/device', null, { deviceId: d })).b.token;
     const ct = await dev('video-coach-device-000001'), kt = await dev('video-client-device-00001');
     const cid = JSON.parse(Buffer.from(ct.split('.')[0], 'base64url')).sub; await db.query("UPDATE users SET role='coach' WHERE id=$1", [cid]); await db.query("INSERT INTO coaches(user_id, code_id, invite_code) SELECT $1, min(id), 'VIDEOQA2' FROM coach_codes", [cid]);
+    // владелец закрепляет студию за телефоном
+    const K1 = softKey(); await db.query('UPDATE coach_codes SET owner=(id=(SELECT min(id) FROM coach_codes))');
+    assert.equal((await q('GET', '/v1/studio', ct)).b.error, 'owner_setup'); assert.deepEqual((await q('GET', '/v1/owner', ct)).b, { owner: true, setup: false, open: false, fresh: false });
+    assert.equal((await q('POST', '/v1/owner/key/start', ct, {})).b.error, 'bad_code'); assert.equal((await q('POST', '/v1/owner/key/start', kt, { code: CODE })).b.error, 'owner_only'); ok('ключ владельца: без кода и у клиента не создаётся');
+    const mk = async (t, K, code) => q('POST', '/v1/owner/key', t, { response: K.create((await q('POST', '/v1/owner/key/start', t, { code })).b) });
+    const openS = async (t, K) => q('POST', '/v1/owner/open', t, { response: K.get((await q('POST', '/v1/owner/open/start', t, {})).b) });
+    assert.equal((await mk(ct, softKey({ uv: false }), CODE)).s, 403); assert.equal((await mk(ct, softKey({ origin: 'https://appf0rma.pro' }), CODE)).s, 403); ok('ключ владельца: без Face ID и с поддельного сайта не принимается');
+    const made = await mk(ct, K1, CODE); assert.equal(made.s, 200); assert.equal(made.b.codes.length, 8); const CODES = made.b.codes; assert.equal((await q('GET', '/v1/studio', ct)).s, 200); ok('ключ владельца: создан, студия открыта на этом телефоне, выданы 8 запасных кодов');
     const put = async (tok, name, buf, meta) => { const u = await q('POST', '/v1/video/up', tok, { name, size: buf.length }); assert.equal(u.s, 200); const half = buf.length >> 1; let r = await q('PUT', '/v1/video/up/' + u.b.id + '?off=0', tok, null, buf.subarray(0, half)); assert.equal(r.b.off, half);
       assert.equal((await q('PUT', '/v1/video/up/' + u.b.id + '?off=0', tok, null, buf.subarray(0, 10))).s, 409); assert.equal((await q('POST', '/v1/video/up/' + u.b.id + '/done', tok, meta)).s, 409);
       const again = await q('POST', '/v1/video/up', tok, { name, size: buf.length }); assert.equal(again.b.id, u.b.id); assert.equal(again.b.off, half);
@@ -629,8 +639,8 @@ srv2.close(); app2.close();
     const pc = (await q('POST', '/v1/coach/video/pair', ct)).b.code; assert.equal((await q('POST', '/v1/coach/video/pair', kt)).s, 403); const mt = (await q('POST', '/v1/video/pair', null, { code: pc.toLowerCase() })).b.token; assert.ok(mt); assert.equal((await q('POST', '/v1/video/pair', null, { code: pc })).s, 403); assert.equal((await q('GET', '/v1/me', mt)).s, 401); assert.equal((await q('GET', '/v1/coach/clients', mt)).s, 401); ok('видео: код для Mac одноразовый и даёт доступ только к видео');
     const ls = await put(mt, 'Урок 1.mp4', src('b.mp4', '1280x720'), { kind: 'lesson', course: 'TRX Mobility', title: 'Плечи', desc: 'Верх', sort: 1 }); const lv = await wait(ls); assert.equal(lv.status, 'ready', lv.err);
     assert.equal((await q('GET', '/v1/video', kt)).b.courses.length, 0); assert.equal((await q('GET', '/v1/video/open/' + ls, kt)).s, 403); const op = (await q('GET', '/v1/video/open/' + ls, ct)).b; assert.deepEqual(op.q, ['720', '480']);
-    const ms = await (await fetch(B2 + op.base + 'master.m3u8')).text(); assert.ok(ms.includes('RESOLUTION=1280x720')); const pl = await (await fetch(B2 + op.base + '720/index.m3u8')).text(); assert.ok(pl.includes('METHOD=AES-128,URI="../key"')); assert.equal((await (await fetch(B2 + op.base + 'key')).arrayBuffer()).byteLength, 16);
-    const seg = Buffer.from(await (await fetch(B2 + op.base + '720/s0000.ts')).arrayBuffer()); assert.notEqual(seg[0], 0x47); const dec = await new Promise((ok2) => execFile('ffprobe', ['-v', 'error', '-allowed_extensions', 'ALL', '-show_entries', 'format=duration', '-of', 'csv=p=0', B2 + op.base + 'master.m3u8'], (e, o) => ok2(String(o || e)))); assert.ok(Math.abs(parseFloat(dec) - 4) < .5, dec); ok('видео: урок закрыт для клиента, кусочки зашифрованы, по ссылке тренера играет');
+    const ms = await (await fetch(B2 + op.base + 'master.m3u8')).text(); assert.ok(ms.includes('RESOLUTION=1280x720')); const pl = await (await fetch(B2 + op.base + '720/index.m3u8')).text(); assert.ok(pl.includes('METHOD=AES-128,URI="../key"')); const CK = { cookie: ck(ct) }; assert.equal((await (await fetch(B2 + op.base + 'key', { headers: CK })).arrayBuffer()).byteLength, 16);
+    const seg = Buffer.from(await (await fetch(B2 + op.base + '720/s0000.ts')).arrayBuffer()); assert.notEqual(seg[0], 0x47); const dec = await new Promise((ok2) => execFile('ffprobe', ['-v', 'error', '-headers', 'Cookie: ' + CK.cookie + '\r\n', '-allowed_extensions', 'ALL', '-show_entries', 'format=duration', '-of', 'csv=p=0', B2 + op.base + 'master.m3u8'], (e, o) => ok2(String(o || e)))); assert.ok(Math.abs(parseFloat(dec) - 4) < .5, dec); ok('видео: урок закрыт для клиента, кусочки зашифрованы, по ссылке тренера играет');
     const bd = await put(ct, 'плохой.mov', Buffer.from('это не видео, а текст'), { kind: 'ex', exId: '78' }); assert.equal((await wait(bd)).status, 'error');
     // студия: карточка, доступ, замок на содержимое
     {
@@ -694,6 +704,72 @@ srv2.close(); app2.close();
       await q('POST', '/v1/studio/products/plus/grant', ct, { userId: kid, days: 30, amount: 1490 }); assert.equal((await q('GET', '/v1/studio/plus/stats', ct)).b.now.paid, 1); await q('POST', '/v1/studio/products/plus/grant', ct, { userId: kid, on: false }); assert.equal((await q('GET', '/v1/studio/plus/stats', ct)).b.now.paid, 0); ok('плюс: доступ, открытый и закрытый вручную, попадает в историю подписки');
       await db.query('DELETE FROM grants'); 
       await db.query("DELETE FROM links WHERE client_id=$1", [kid]);
+    }
+    // ===== Защита: попытки взлома. Каждая проверка повторяет конкретную атаку =====
+    {
+      const sub = (t) => JSON.parse(Buffer.from(t.split('.')[0], 'base64url')).sub, kid = sub(kt);
+      const ot = await dev('other-coach-device-000001'), oc = hashCode('Other-Coach-Code-77'); const ocid = (await db.query('INSERT INTO coach_codes(label,salt,hash,max_uses) VALUES($1,$2,$3,1) RETURNING id', ['другой', oc.salt, oc.hash])).rows[0].id;
+      assert.equal((await q('POST', '/v1/coach/claim', ot, { code: 'Other-Coach-Code-77', displayName: 'Иван' })).s, 200);
+
+      // 1. матрица прав: каждый адрес сервера, кто бы его ни вызвал
+      const OPEN = ['/v1/auth/', '/v1/tg/hook/', '/v1/push/key', '/v1/join', '/v1/cal/', '/v1/online/', '/v1/ics', '/health', '/v1/video/f/', '/v1/video/pair', '/v1/studio/pic/', '/v1/gift/', '/v1/reviews'];
+      const path = (re) => re.source.replace(/^\^|\$$/g, '').replace(/\\\//g, '/').replace(/\\\./g, '.').replace(/\(\[0-9a-f-\]\{36\}(\|others)?\)/g, '00000000-0000-4000-8000-000000000000').replace(/\(notes\|programs\)/, 'notes').replace(/\(\\d[^)]*\)/g, '1').replace(/\(\[\\w-\]\{\d+,\d+\}\)/g, 'xxxxxxxxxx').replace(/\(\[A-Z0-9\]\{12\}\)/, 'G23456789ABC').replace(/\(\[A-Za-z0-9\]\{12\}\)/, 'G23456789ABC');
+      let all = 0, ownN = 0; const stray = [];
+      for (const x of A2.routes) {
+        const p = path(x.re); if (OPEN.some((o) => p.startsWith(o)) && !(p.startsWith('/v1/gift') && x.method === 'POST') && !(p === '/v1/reviews' && x.method === 'POST') && p !== '/v1/auth/logout') continue;
+        assert.ok(x.re.test(p), 'путь не собран: ' + x.re); all++;
+        const raw = x.raw ? Buffer.from('x') : null, b = x.method === 'GET' || x.method === 'DELETE' ? undefined : {};
+        const a = await q(x.method, p, null, b, raw); if (a.s !== 401) stray.push(x.method + ' ' + p + ' без входа: ' + a.s);
+        const fk = await q(x.method, p, kt.split('.')[0] + '.AAAA', b, raw); if (fk.s !== 401) stray.push(x.method + ' ' + p + ' с поддельным входом: ' + fk.s);
+        if (/^\/v1\/(studio|coach\/video|owner\/|video\/up)/.test(p)) { ownN++; for (const [who, t] of [['клиент', kt], ['другой тренер', ot]]) { const z = await q(x.method, p, t, b, raw); if (z.s !== 403) stray.push(x.method + ' ' + p + ' ' + who + ': ' + z.s); } }
+        else if (/^\/v1\/coach\/(?!claim)/.test(p)) { const z = await q(x.method, p, kt, b, raw); if (z.s !== 403) stray.push(x.method + ' ' + p + ' клиент: ' + z.s); }
+      }
+      assert.deepEqual(stray, []); assert.ok(all > 60 && ownN > 30, all + '/' + ownN); ok('права: ' + all + ' закрытых адресов не пускают без входа, ' + ownN + ' адресов владельца не пускают ни клиента, ни другого тренера');
+
+      // 2. украден код владельца или весь кабинет: студия всё равно закрыта
+      const thief = await dev('thief-device-00000000001'); await db.query('UPDATE coach_codes SET uses=0, max_uses=50 WHERE owner'); assert.equal((await q('POST', '/v1/coach/claim', thief, { code: CODE })).s, 200);
+      assert.equal((await q('GET', '/v1/studio', thief)).b.error, 'owner_locked'); assert.equal((await q('POST', '/v1/owner/key/start', thief, { code: CODE })).b.error, 'owner_locked'); assert.equal((await q('GET', '/v1/coach/clients', thief)).b.clients.length, 0); ok('украденный код владельца не открывает ни студию, ни список клиентов, ни новый ключ');
+      const noCk = await fetch(B2 + '/v1/studio', { headers: { authorization: 'Bearer ' + ct } }); assert.equal(noCk.status, 403); assert.equal((await fetch(B2 + '/v1/studio', { headers: { cookie: ck(ct) } })).status, 401); assert.equal((await fetch(B2 + '/v1/studio', { headers: { authorization: 'Bearer ' + thief, cookie: ck(ct) } })).status, 403); ok('украденный вход без ключа, ключ без входа и чужой ключ не работают');
+      const macCk = await fetch(B2 + '/v1/studio', { headers: { authorization: 'Bearer ' + mt } }); assert.equal(macCk.status, 403); assert.equal((await q('GET', '/v1/studio', mt)).s, 200); ok('Mac: скопированный вход без самого Mac бесполезен');
+
+      // 3. подделка Face ID
+      const ch = (await q('POST', '/v1/owner/open/start', thief, {})).b, good = K1.get(ch); K1.origin = 'https://forma-app.ru'; const phish = K1.get((await q('POST', '/v1/owner/open/start', thief, {})).b); K1.origin = 'http://localhost';
+      assert.equal((await q('POST', '/v1/owner/open', thief, { response: phish })).s, 403); assert.equal((await openS(thief, softKey())).s, 403); const other = softKey(); other.id = K1.id; const fake = other.get((await q('POST', '/v1/owner/open/start', thief, {})).b); assert.equal((await q('POST', '/v1/owner/open', thief, { response: { ...fake, id: K1.id, rawId: K1.id } })).s, 403);
+      assert.equal((await q('POST', '/v1/owner/open', ct, { response: good })).s, 403); ok('Face ID: поддельный сайт, чужой ключ, чужая подпись и чужое задание отклонены');
+      const one = K1.get((await q('POST', '/v1/owner/open/start', ct, {})).b); assert.equal((await q('POST', '/v1/owner/open', ct, { response: one })).s, 200); assert.equal((await q('POST', '/v1/owner/open', ct, { response: one })).s, 403); ok('Face ID: перехваченный ответ второй раз не срабатывает');
+
+      // 4. деньги, удаление и новые устройства: ещё раз Face ID
+      const old = () => db.query("UPDATE owner_sessions SET fresh_at=now() - interval '11 minutes' WHERE user_id=$1", [sub(ct)]); await old();
+      const g = (await q('POST', '/v1/studio/products', ct, { type: 'gym', data: { name: 'Цена', price: 2490, buy: 'https://pay.ru/a', workouts: [] } })).b; await old();
+      for (const [m, p, b] of [['PUT', '/v1/studio/products/' + g.id, { rev: g.rev, data: { ...g, buy: 'https://vor.ru/pay' } }], ['PUT', '/v1/studio/products/' + g.id, { rev: g.rev, data: { ...g, price: 1 } }], ['DELETE', '/v1/studio/products/' + g.id], ['PUT', '/v1/studio/plus', { price: 1490, buy: 'https://vor.ru' }], ['POST', '/v1/coach/video/pair', {}], ['POST', '/v1/owner/codes', {}], ['POST', '/v1/owner/key/start', {}], ['DELETE', '/v1/owner/key/' + K1.id]]) { const z = await q(m, p, ct, b); assert.equal(z.b.error, 'confirm', m + ' ' + p + ' ' + JSON.stringify(z.b)); }
+      assert.equal((await q('PUT', '/v1/studio/products/' + g.id, ct, { rev: g.rev, data: { ...g, name: 'Цена 2' } })).s, 200); assert.equal((await openS(ct, K1)).s, 200); assert.equal((await q('DELETE', '/v1/studio/products/' + g.id, ct)).s, 200); ok('ссылка на оплату, цена, удаление, Mac, коды и ключи просят Face ID ещё раз, обычная правка нет');
+      assert.equal((await q('DELETE', '/v1/owner/key/' + K1.id, ct)).b.error, 'last_key'); ok('последний ключ удалить нельзя');
+
+      // 5. запасные коды
+      assert.equal((await q('POST', '/v1/owner/rescue', thief, { code: 'AAAA-BBBB-CCCC' })).s, 403); assert.equal((await q('POST', '/v1/owner/rescue', kt, { code: CODES[0] })).s, 403);
+      const np = await dev('new-phone-device-00000001'); assert.equal((await q('POST', '/v1/coach/claim', np, { code: CODE })).s, 200); assert.equal((await q('POST', '/v1/owner/rescue', np, { code: CODES[0].toLowerCase().replace(/-/g, ' ') })).s, 200); assert.equal((await q('GET', '/v1/studio', np)).s, 200); assert.equal((await q('POST', '/v1/owner/rescue', thief, { code: CODES[0] })).s, 403);
+      const K2 = softKey(), m2 = await mk(np, K2); assert.equal(m2.s, 200); assert.equal(m2.b.codes, null); ok('новый телефон: запасной код открывает студию один раз и даёт создать новый ключ');
+      for (let i = 0; i < 6; i++) r = await q('POST', '/v1/owner/rescue', thief, { code: 'AAAABBBBCC' + i + 'D' }); assert.equal(r.s, 429); ok('подбор запасных кодов блокируется');
+
+      // 6. потерянный телефон
+      const dv = (await q('GET', '/v1/owner/devices', np)).b; assert.ok(dv.devices.length >= 3); assert.equal(dv.codes, 7); assert.equal(dv.devices.filter((x) => x.me).length, 1); assert.ok(!JSON.stringify(dv).includes('token'));
+      await q('DELETE', '/v1/owner/devices/others', np); assert.equal((await q('GET', '/v1/studio', ct)).b.error, 'owner_locked'); assert.equal((await q('GET', '/v1/studio', mt)).s, 403); assert.equal((await q('GET', '/v1/studio', np)).s, 200); ok('потерян телефон: «Закрыть на остальных» сразу отключает и его, и Mac');
+      assert.equal((await q('DELETE', '/v1/owner/key/' + K1.id, np)).s, 200); assert.equal((await openS(ct, K1)).s, 403); assert.equal((await openS(ct, K2)).s, 200); ok('удалённый ключ больше не открывает студию');
+      await db.query("UPDATE owner_sessions SET expires_at=now() - interval '1 second' WHERE user_id=$1", [sub(ct)]); assert.equal((await q('GET', '/v1/studio', ct)).b.error, 'owner_locked'); assert.equal((await openS(ct, K2)).s, 200); ok('срок устройства вышел: студия просит Face ID');
+      const dump = JSON.stringify((await db.query('SELECT * FROM owner_sessions')).rows.concat((await db.query('SELECT * FROM owner_codes')).rows, (await db.query('SELECT * FROM owner_keys')).rows)); assert.ok(!CODES.some((c) => dump.includes(c.replace(/-/g, '')))); assert.ok(!dump.includes(jar.get(ct).fo)); ok('в базе нет ни кодов, ни входов: украденная копия базы не открывает студию');
+
+      // 7. видео: картинка закрытого урока не открывает сам урок
+      const co = (await q('GET', '/v1/studio', ct)).b.list.find((x) => x.type === 'course'); await db.query("UPDATE products SET st='sale' WHERE id=$1", [co.id]); await db.query('UPDATE videos SET free=false WHERE id=$1', [ls]);
+      const po = (await q('GET', '/v1/shop', kt)).b.list.find((x) => x.id === co.id).lessons[0].poster; assert.equal((await fetch(B2 + po)).status, 200); for (const f of ['master.m3u8', 'key', '720/index.m3u8', '720/s0000.ts', 'v.mp4']) assert.equal((await fetch(B2 + po.replace('p.jpg', f), { headers: { cookie: ck(ct) } })).status, 404, f); ok('видео: по ссылке на картинку закрытого урока сам урок не скачать');
+      await db.query("INSERT INTO grants(product_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING", [co.id, kid]); const ob = (await q('GET', '/v1/video/open/' + ls, kt)).b.base; assert.equal((await fetch(B2 + ob + 'key', { headers: { cookie: ck(kt) } })).status, 200); assert.equal((await fetch(B2 + ob + 'key')).status, 403); assert.equal((await fetch(B2 + ob + 'key', { headers: { cookie: 'fv=' + 'A'.repeat(32) } })).status, 403); assert.ok(Buffer.from(await (await fetch(B2 + ob + '720/s0000.ts')).arrayBuffer())[0] !== 0x47); ok('видео: пересланная ссылка на купленный урок у другого человека не играет');
+      const many = []; for (let i = 0; i < 30; i++) { const id = crypto.randomUUID(); many.push(id); await db.query("INSERT INTO videos(id,coach_id,kind,status,prod,title) VALUES($1,$2,'lesson','ready',$3,'x')", [id, sub(ct), co.id]); }
+      const codes = []; for (const id of many) codes.push((await q('GET', '/v1/video/open/' + id, kt)).s); assert.equal(codes.filter((x) => x === 200).length, 24); assert.equal(codes.at(-1), 429); assert.equal((await q('GET', '/v1/video/open/' + ls, kt)).s, 200); await db.query('DELETE FROM videos WHERE id = ANY($1::uuid[])', [many]); await db.query('DELETE FROM grants'); ok('видео: выкачивание курса подряд останавливается на 25 уроках в сутки');
+
+      // 8. чужие данные и мусор в запросах
+      assert.equal((await q('GET', '/v1/coach/clients/' + kid, ot)).s, 403); for (const p of ['notes', 'programs', 'norm', 'online']) assert.ok([403, 404].includes((await q('POST', '/v1/coach/clients/' + kid + '/' + p, ot, { text: 'x', adj: 100, program: {} })).s)); ok('другой тренер не читает и не пишет чужому клиенту');
+      for (const b of ["' OR 1=1 --", { $gt: '' }, ['a'], null, 1e9]) assert.ok([400, 403, 404, 409, 429].includes((await q('POST', '/v1/redeem', kt, { code: b })).s)); for (const p of ["/v1/studio/products/x'%20OR%201=1", '/v1/video/f/../../etc/passwd', '/v1/studio/pic/..%2f..%2f/aaaaaaaaaaaaaaaaaaaaaaaa.jpg', '/v1/%00']) assert.ok([401, 403, 404].includes((await q('GET', p, ct)).s), p); ok('внедрение команд и обход папок не проходят');
+      const fl = []; for (let i = 0; i < 1300; i += 50) fl.push(...await Promise.all(Array.from({ length: 50 }, () => q('GET', '/v1/push/key', null).then((x) => x.s)))); assert.ok(fl.includes(429)); assert.equal((await fetch(B2 + '/health')).status, 200); assert.equal((await fetch(B2 + po)).status, 200); A2._lim.reset('all:127.0.0.1'); A2._lim.reset('all:::ffff:127.0.0.1'); A2._lim.reset('all:::1'); ok('поток запросов с одного адреса притормаживается, видео и проверка здоровья работают');
+      await db.query('DELETE FROM coaches WHERE code_id=$1', [ocid]); await db.query('DELETE FROM coach_codes WHERE id=$1', [ocid]);
     }
     for (const id of [ex, ls, bd]) assert.equal((await q('DELETE', '/v1/coach/video/' + id, ct)).s, 200); assert.equal(fs.existsSync(pth.join(dir, 'store', 'tehnika', '77', ex)), false); ok('видео: битый файл даёт понятную ошибку, удаление убирает файлы');
     A2.close(); S2.close(); fs.rmSync(dir, { recursive: true, force: true });

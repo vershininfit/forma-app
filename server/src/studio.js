@@ -13,13 +13,14 @@ export const TRIAL_DAYS = 7;
 export const eqList = (x) => (Array.isArray(x) ? x : []).filter((e, i, a) => EQ.includes(e) && a.indexOf(e) === i);
 export const eqOwn = (x) => (Array.isArray(x) ? x : []).slice(0, 5).map((v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean);
 
-export function installStudio({ db, route, auth, bad, HttpError, vid, audit, secret }) {
+export function installStudio({ db, route, auth, bad, HttpError, vid, audit, secret, own }) {
   const str = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
   const one = (x, n) => str(x, n).replace(/\s+/g, ' ');
   const int = (x, a, b, d) => { const v = Math.round(Number(x)); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
   const list = (x, k, n) => (Array.isArray(x) ? x : []).slice(0, k).map((v) => one(v, n)).filter(Boolean);
   const pic = (x) => (typeof x === 'string' && PIC.test(x) ? x : '');
-  const boss = (req) => vid.coach(req);      // владелец в приложении или его Mac, подключённый кодом
+  const boss = (req, opt) => vid.coach(req, opt);      // владелец в приложении или его Mac, подключённый кодом
+  const sure = { fresh: true };                        // деньги и удаление: ещё раз Face ID, если с прошлого прошло больше 10 минут
 
   // всё, что пришло с телефона, приводим к известным полям и размерам
   function clean(type, d) {
@@ -61,7 +62,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
 
   // ---------- витрина: приложение любого человека ----------
   route('GET', /^\/v1\/shop$/, async ({ req }) => {
-    const u = await auth(req), me = u.role === 'coach' && await vid.owner(u.id), out = [], hide = [];
+    const u = await auth(req), me = await own.isOpen(req, u), out = [], hide = [];
     const have = new Map((await db.query('SELECT product_id, until FROM grants WHERE user_id=$1 AND (until IS NULL OR until>now())', [u.id])).rows.map((r) => [r.product_id, r.until]));
     for (const p of (await db.query('SELECT * FROM products ORDER BY sort, created_at DESC')).rows) {
       const own = me || have.has(p.id) || have.has('*') && p.st === 'sale';
@@ -74,23 +75,24 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
 
   // ---------- Forma Плюс: 7 дней полного доступа бесплатно, один раз на номер телефона, без карты и автосписания ----------
   const phoneHash = (ph) => crypto.createHmac('sha256', secret + ':plus').update(ph).digest('hex');
-  const phoneOf = async (id) => (await db.query('SELECT phone FROM users WHERE id=$1', [id])).rows[0]?.phone || null;
+  // кто это: телефон и аккаунты Яндекс/VK. Пробный период даётся, только если ни один из них ещё не использован
+  const marks = async (id) => { const ph = (await db.query('SELECT phone FROM users WHERE id=$1', [id])).rows[0]?.phone, r = (await db.query('SELECT provider, subject FROM identities WHERE user_id=$1', [id])).rows; return [...(ph ? [ph] : []), ...r.map((x) => x.provider + ':' + x.subject)].map(phoneHash); };
   const cfg = async () => (await db.query('SELECT trial, price, buy FROM plus_cfg WHERE id=1')).rows[0];
   const onSale = async () => Number((await db.query("SELECT count(*) AS n FROM products WHERE st='sale'")).rows[0].n);
   async function plus(u, me) {
-    const c = await cfg(), g = (await db.query("SELECT until, src FROM grants WHERE user_id=$1 AND product_id='*'", [u.id])).rows[0], ph = await phoneOf(u.id);
+    const c = await cfg(), g = (await db.query("SELECT until, src FROM grants WHERE user_id=$1 AND product_id='*'", [u.id])).rows[0], ph = await marks(u.id);
     const active = me || !!g && (!g.until || new Date(g.until) > new Date());
-    const used = !!ph && (await db.query('SELECT 1 FROM plus_trials WHERE phone_hash=$1', [phoneHash(ph)])).rows.length > 0;
-    return { days: TRIAL_DAYS, trial: c.trial && !used && !active && await onSale() > 0, used, active, src: g ? g.src : '', until: g && g.until ? new Date(g.until).getTime() : 0, price: c.price, buy: c.buy, login: !!ph };
+    const used = ph.length > 0 && (await db.query('SELECT 1 FROM plus_trials WHERE phone_hash = ANY($1::text[])', [ph])).rows.length > 0;
+    return { days: TRIAL_DAYS, trial: c.trial && !used && !active && await onSale() > 0, used, active, src: g ? g.src : '', until: g && g.until ? new Date(g.until).getTime() : 0, price: c.price, buy: c.buy, login: ph.length > 0 };
   }
-  route('GET', /^\/v1\/plus$/, async ({ req }) => { const u = await auth(req); return plus(u, u.role === 'coach' && await vid.owner(u.id)); });
+  route('GET', /^\/v1\/plus$/, async ({ req }) => { const u = await auth(req); return plus(u, await own.isOpen(req, u)); });
   route('POST', /^\/v1\/plus\/trial$/, async ({ req }) => {
     const u = await auth(req), c = await cfg(); if (!c.trial || !(await onSale())) throw new HttpError(409, 'trial_off');
-    const ph = await phoneOf(u.id); if (!ph) throw new HttpError(403, 'need_login');       // без входа пробный период можно было бы брать бесконечно
+    const ph = await marks(u.id); if (!ph.length) throw new HttpError(403, 'need_login');       // без входа пробный период можно было бы брать бесконечно
     const until = await db.tx(async (t) => {
       const g = (await t.query("SELECT until FROM grants WHERE user_id=$1 AND product_id='*'", [u.id])).rows[0];
       if (g && (!g.until || new Date(g.until) > new Date())) throw new HttpError(409, 'already_active');
-      if (!(await t.query('INSERT INTO plus_trials(phone_hash) VALUES($1) ON CONFLICT DO NOTHING RETURNING phone_hash', [phoneHash(ph)])).rows.length) throw new HttpError(409, 'trial_used');
+      if ((await t.query('INSERT INTO plus_trials(phone_hash) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING RETURNING phone_hash', [ph])).rows.length < ph.length) throw new HttpError(409, 'trial_used');
       await t.query("INSERT INTO sales(product_id,user_id,amount,src) VALUES('*',$1,0,'trial')", [u.id]);
       await t.query("INSERT INTO plus_log(user_id,src,days,until) VALUES($1,'trial',$2::int,now() + make_interval(days => $2::int))", [u.id, TRIAL_DAYS]);
       return (await t.query("INSERT INTO grants(product_id,user_id,until,src) VALUES('*',$1, now() + make_interval(days => $2::int),'trial') ON CONFLICT (product_id,user_id) DO UPDATE SET until=EXCLUDED.until, src='trial' RETURNING until", [u.id, TRIAL_DAYS])).rows[0].until;
@@ -99,6 +101,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
   });
   route('PUT', /^\/v1\/studio\/plus$/, async ({ req, body }) => {
     const u = await boss(req), buy = str(body.buy, 300); if (buy && !/^https:\/\/[^\s"'<>]+$/.test(buy)) throw bad('bad_link');
+    const was = await cfg(); if (was.buy !== buy || was.price !== int(body.price, 0, 99999, 1490)) await boss(req, sure);      // подмена ссылки на оплату уводит деньги
     if (body.trial === true && !(await onSale())) throw new HttpError(409, 'nothing_on_sale');
     await db.query('UPDATE plus_cfg SET trial=$1, price=$2, buy=$3 WHERE id=1', [body.trial === true, int(body.price, 0, 99999, 1490), buy]); await audit(u.id, 'plus.cfg', null, { trial: body.trial === true }); return { ok: true };
   });
@@ -113,7 +116,8 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
     if (!r.rows.length) throw new HttpError(409, 'exists'); return view(r.rows[0], 'edit');
   });
   route('PUT', /^\/v1\/studio\/products\/([\w-]{1,40})$/, async ({ req, m, body }) => {
-    await boss(req); const p = await need(m[1]), d = clean(p.type, body.data);
+    const u = await boss(req); const p = await need(m[1]), d = clean(p.type, body.data);
+    if (d.buy !== (p.data.buy || '') || d.price !== p.data.price) { await boss(req, sure); await audit(u.id, 'studio.price', null, { id: p.id, price: d.price, buy: d.buy }); }
     const r = await db.query('UPDATE products SET data=$2::jsonb, rev=rev+1, updated_at=now() WHERE id=$1 AND rev=$3 RETURNING rev', [p.id, JSON.stringify(d), int(body.rev, 0, 1e9, -1)]);
     if (!r.rows.length) throw new HttpError(409, 'changed_elsewhere');       // открыто на телефоне и на Mac: молча не затираем
     return { rev: r.rows[0].rev };
@@ -128,7 +132,7 @@ export function installStudio({ db, route, auth, bad, HttpError, vid, audit, sec
     await db.tx(async (t) => { for (let i = 0; i < ids.length; i++) await t.query("UPDATE videos SET sort=$3 WHERE id=$1 AND prod=$2 AND kind='lesson'", [ids[i], m[1], i + 1]); }); return { ok: true };
   });
   route('DELETE', /^\/v1\/studio\/products\/([\w-]{1,40})$/, async ({ req, m }) => {
-    const u = await boss(req), p = await need(m[1]);
+    const u = await boss(req, sure), p = await need(m[1]);
     const n = Number((await db.query('SELECT count(*) AS n FROM grants WHERE product_id=$1 AND (until IS NULL OR until>now())', [p.id])).rows[0].n);
     if (n) throw new HttpError(409, 'has_buyers', { n });      // у кого-то открыт доступ: сначала закрыть его осознанно
     await vid.dropProduct(p.id); await db.query('DELETE FROM products WHERE id=$1', [p.id]); await audit(u.id, 'studio.delete', null, { id: p.id }); return { ok: true };

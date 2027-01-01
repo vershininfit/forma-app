@@ -407,3 +407,27 @@ CREATE TABLE IF NOT EXISTS consents (
   at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, kind, version)
 );
+
+-- ===== Ключ владельца (1 января 2027): passkey в телефоне, открытые устройства, одноразовые запасные коды. В базе нет ничего, чем можно войти =====
+CREATE TABLE IF NOT EXISTS owner_keys (
+  id         text PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key text NOT NULL,
+  counter    bigint NOT NULL DEFAULT 0,
+  transports jsonb NOT NULL DEFAULT '[]',
+  name       text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS owner_sessions (
+  id         uuid PRIMARY KEY,
+  token_hash text NOT NULL UNIQUE,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       text NOT NULL,                 -- key (Face ID), mac (код с телефона), code (запасной код)
+  name       text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_at    timestamptz NOT NULL DEFAULT now(),
+  fresh_at   timestamptz,                   -- последнее подтверждение по Face ID
+  expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS owner_codes (hash text PRIMARY KEY, used_at timestamptz);

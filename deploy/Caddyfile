@@ -1,9 +1,33 @@
+{
+	servers {
+		timeouts {
+			read_header 15s
+			idle 2m
+		}
+		max_header_size 32KB
+	}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 
-	# служебные папки репозитория наружу не отдаём
-	@hidden path /server/* /deploy/* /.git/* /.github/*
-	respond @hidden 404
+	# заголовки защиты. CSP: скрипты только свои, данные уходят только на свой сервер и в базу продуктов,
+	# чужой сайт не может открыть Forma внутри себя. Чужой скрипт не загрузится и ничего не отправит наружу.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=()"
+		Cross-Origin-Opener-Policy same-origin-allow-popups
+		-Server
+		-Via
+	}
+
+	# наружу отдаём только само приложение: сервер, инструменты, черновики и служебные файлы закрыты
+	@hidden path /server /server/* /deploy /deploy/* /tools /tools/* /legacy /legacy/* /reviews-worker /reviews-worker/* /loadmap/src /loadmap/src/* /.* */.* *.md *.py *.sh *.toml *.sql *.yml *.env
+	handle @hidden {          # именно handle: простой respond стоит в очереди позже и не срабатывал
+		respond 404
+	}
 
 	# API и сокет
 	@api path /v1/* /health
@@ -16,12 +40,10 @@
 		root * /srv/app
 		header /sw.js Cache-Control "no-cache"
 		header /index.html Cache-Control "no-cache"
+		header /studio.html Cache-Control "no-store"
 		header /manifest.webmanifest Cache-Control "no-cache"
-		header {
-			X-Content-Type-Options nosniff
-			Referrer-Policy no-referrer
-			Strict-Transport-Security "max-age=31536000"
-		}
+		header X-Frame-Options SAMEORIGIN
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' wss://{$DOMAIN} https://world.openfoodfacts.org data: blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 		file_server
 	}
 }

@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { signToken, readToken, checkCode, inviteCode, Limiter } from './auth.js';
 import { installLogin } from './login.js';
 import { installVideo } from './video.js';
+import { installOwner } from './owner.js';
 import { installStudio } from './studio.js';
 import { installCrm } from './crm.js';
 import { installStats } from './stats.js';
@@ -108,7 +109,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     return true;
   }
   const needCoach = (u) => { if (u.role !== 'coach') throw new HttpError(403, 'coach_only'); };
-  const ip = (req) => (trustProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '?';
+  const ip = (req) => (trustProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',').pop().trim() : req.socket.remoteAddress) || '?';
   const mint = (id, v = 0) => signToken(secret, { sub: id, exp: Math.floor(Date.now() / 1000) + TOKEN_TTL, ...(v ? { v } : {}) });
 
   async function activeLink(coachId, clientId) {
@@ -165,13 +166,13 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const code = typeof body.code === 'string' ? body.code.trim() : '';
     if (code.length < 6 || code.length > 64) throw new HttpError(403, 'bad_code');
     const kU = 'claim:u:' + u.id, kI = 'claim:ip:' + ip(req);
-    if (lim.left(kU, 5, 900e3) === 0 || lim.left(kI, 20, 900e3) === 0) throw new HttpError(429, 'locked', { retryAfterSec: 900 });
+    if (lim.left(kU, 5, 900e3) === 0 || lim.left(kI, 20, 900e3) === 0 || lim.left('claim:all', 200, 3600e3) === 0) throw new HttpError(429, 'locked', { retryAfterSec: 900 });
     const name = typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 60) : '';
     const codes = (await db.query("SELECT * FROM coach_codes WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())")).rows;
     let hit = null;
     for (const c of codes) if (checkCode(code, c.salt, c.hash)) { hit = c; break; }   // перебор всех кодов, время не зависит от попадания
     if (!hit) {
-      lim.hit(kU, 5, 900e3); lim.hit(kI, 20, 900e3);
+      lim.hit(kU, 5, 900e3); lim.hit(kI, 20, 900e3); lim.hit('claim:all', 200, 3600e3);      // подбор с тысяч адресов упирается в общий предел
       await audit(u.id, 'coach.claim.fail', null, { ip: ip(req) });
       throw new HttpError(403, 'bad_code', { attemptsLeft: lim.left(kU, 5, 900e3) });
     }
@@ -480,6 +481,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   // Удаление аккаунта и всех данных (требование App Store).
   route('DELETE', /^\/v1\/account$/, async ({ req }) => {
     const u = await auth(req);
+    if (u.role === 'coach' && await own.isOwner(u.id)) await own.ask(req, u);      // кабинет владельца чужой рукой не стереть: сначала студия по Face ID
     const lk = (await db.query("SELECT coach_id FROM links WHERE client_id=$1 AND status='active'", [u.id])).rows;
     const cl = (await db.query("SELECT client_id FROM links WHERE coach_id=$1 AND status='active'", [u.id])).rows;
     await db.query('UPDATE users SET deleted_at=now(), device_id=NULL, email=NULL, phone=NULL, bound_at=NULL, pprofile=NULL, pprofile_at=NULL, name=$2 WHERE id=$1', [u.id, '']);
@@ -490,7 +492,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     await db.query('DELETE FROM coach_items WHERE client_id=$1 OR coach_id=$1', [u.id]);
     await db.query('DELETE FROM online_sessions WHERE client_id=$1 OR coach_id=$1', [u.id]);
     await db.query('DELETE FROM invites WHERE coach_id=$1 OR user_id=$1', [u.id]);
-    await db.query('DELETE FROM user_devices WHERE user_id=$1', [u.id]);
+    await db.query('DELETE FROM user_devices WHERE user_id=$1', [u.id]); await db.query('DELETE FROM owner_sessions WHERE user_id=$1', [u.id]);
     for (const x of ['grants', 'shop_ev', 'crm_notes', 'reviews', 'ideas', 'rv_progress', 'plus_log']) await db.query('DELETE FROM ' + x + ' WHERE user_id=$1', [u.id]);   // продажи остаются для учёта, имя уже стёрто
     await db.query('DELETE FROM identities WHERE user_id=$1', [u.id]);
     await db.query('DELETE FROM push_subs WHERE user_id=$1', [u.id]);
@@ -589,6 +591,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     if (dev) await db.query('INSERT INTO user_devices(device_id,user_id) VALUES($1,$2) ON CONFLICT (device_id) DO UPDATE SET user_id=EXCLUDED.user_id', [dev, uid]);
     const u = (await db.query('SELECT role, name, phone, token_ver, pprofile IS NOT NULL AS has_profile FROM users WHERE id=$1', [uid])).rows[0];
     await audit(uid, 'login', null, { restored, via });
+    if (restored && u.role === 'coach') notify(uid, { k: 'sec', title: 'Вход в кабинет тренера', body: 'С нового устройства. Если это не вы: Профиль, «Вход», «Выйти на всех устройствах».', tag: 'sec', url: './' }).catch(() => {});
     return { token: mint(uid, u.token_ver), userId: uid, role: u.role, name: u.name, bound: true, restored, phone: phone || u.phone || null, hasProfile: !!u.has_profile };   // restored: кабинет найден, данные с сервера возвращаются на телефон
   }
   // Вход по подтверждённому номеру (SMS-код, Telegram).
@@ -639,7 +642,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   }
   async function logoutAll(uid) {
     await db.query('UPDATE users SET token_ver=token_ver+1, device_id=NULL WHERE id=$1', [uid]);
-    await db.query('DELETE FROM user_devices WHERE user_id=$1', [uid]);
+    await db.query('DELETE FROM user_devices WHERE user_id=$1', [uid]); await db.query('DELETE FROM owner_sessions WHERE user_id=$1', [uid]);
     await db.query('DELETE FROM push_subs WHERE user_id=$1', [uid]);
     kick(uid, 'logout');
   }
@@ -926,8 +929,9 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   route('GET', /^\/health$/, async () => { await db.query('SELECT 1'); return { ok: true }; });
 
   // ---------- HTTP ----------
-  const vid = installVideo({ db, route, auth, bad, HttpError, lim, ip, secret, video, log });
-  installStudio({ db, route, auth, bad, HttpError, vid, audit, secret });
+  const own = installOwner({ db, route, auth, HttpError, lim, ip, audit, notify, secret, appUrl });
+  const vid = installVideo({ db, route, auth, bad, HttpError, lim, ip, secret, video, log, own, audit });
+  installStudio({ db, route, auth, bad, HttpError, vid, audit, secret, own });
   installCrm({ db, route, auth, bad, HttpError, lim, ip, vid, audit, notify, emitTx });
   installStats({ db, route, auth, bad, HttpError, lim, vid, notify });
   async function readBody(req) {
@@ -945,6 +949,8 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
     const send = (status, obj, extra = {}) => { const s = JSON.stringify(obj); res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors, ...extra }); res.end(s); };
     try {
       const url = new URL(req.url, 'http://x');
+      // общий предохранитель: 1200 запросов в минуту с одного адреса (в зале десятки людей выходят в сеть с одного). Кусочки видео не считаем
+      if (url.pathname !== '/health' && !url.pathname.startsWith('/v1/video/f/') && !lim.hit('all:' + ip(req), 1200, 60e3)) throw new HttpError(429, 'rate_limited', { retryAfterSec: 60 });
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = url.pathname.match(r.re); if (!m) continue;
@@ -974,7 +980,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   function attachWs(server) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 });
     server.on('upgrade', (req, socket, head) => {
-      if (!/^\/v1\/ws(\?|$)/.test(req.url)) { socket.destroy(); return; }
+      const org = req.headers.origin; if (!/^\/v1\/ws(\?|$)/.test(req.url) || (origins && org && !origins.includes(org)) || !lim.hit('ws:' + ip(req), 300, 60e3)) { socket.destroy(); return; }
       wss.handleUpgrade(req, socket, head, (ws) => onConn(ws));
     });
     const beat = setInterval(() => { for (const set of sockets.values()) for (const ws of set) { if (ws.dead) { ws.terminate(); continue; } ws.dead = true; try { ws.ping(); } catch {} } }, 30e3);
@@ -990,6 +996,7 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
           if (!u) { ws.close(4401, 'unauthorized'); return; }
           uid = u.id; clearTimeout(timer);
           if (!sockets.has(uid)) sockets.set(uid, new Set());
+          const mine = sockets.get(uid); if (mine.size >= 12) { const old = mine.values().next().value; mine.delete(old); old.terminate(); }
           sockets.get(uid).add(ws);
           ws.send(JSON.stringify({ t: 'ready', role: u.role }));
           // повтор пропущенного: сначала всё после курсора, затем живые события
@@ -1004,5 +1011,5 @@ export function createApp({ db, secret, trustProxy = false, log = () => {}, sms 
   }
 
   const sched = makeScheduler({ db, notify, log });
-  return { handler, attachWs, emitTx, kick, notify, video: vid, tick: sched.tick, close: () => { vid.close(); clearInterval(sweeper); for (const t of restT.values()) clearTimeout(t); restT.clear(); }, _lim: lim, _rest: restT };
+  return { handler, attachWs, routes, owner: own, emitTx, kick, notify, video: vid, tick: sched.tick, close: () => { vid.close(); clearInterval(sweeper); for (const t of restT.values()) clearTimeout(t); restT.clear(); }, _lim: lim, _rest: restT };
 }

@@ -32,5 +32,11 @@ if (cmd === 'add') {
   // передать права владельца (видео, студия) другому коду
   if (!(await db.query('SELECT 1 FROM coach_codes WHERE id=$1 AND revoked_at IS NULL', [+a])).rows.length) { console.error('Нет такого кода'); process.exit(1); }
   await db.query('UPDATE coach_codes SET owner=(id=$1)', [+a]); console.log('Владелец: код #' + +a);
-} else console.log('add <метка> [макс.устройств] | list | revoke <id> | owner <id>');
+} else if (cmd === 'owner-reset') {
+  // потеряны и телефон, и запасные коды: стираем ключи и открытые устройства. Код владельца остаётся, следующий вход в студию создаст новый ключ
+  const n = (await db.query('DELETE FROM owner_keys RETURNING id')).rows.length; await db.query('DELETE FROM owner_sessions'); await db.query('DELETE FROM owner_codes');
+  await db.query("INSERT INTO audit_log(action) VALUES('owner.reset')"); console.log('Ключей стёрто: ' + n + '. Откройте студию на телефоне и закрепите доступ заново.');
+} else if (cmd === 'log') {
+  console.table((await db.query("SELECT to_char(at AT TIME ZONE 'Europe/Moscow','DD.MM HH24:MI') AS когда, action AS что, meta AS подробности FROM audit_log WHERE action LIKE 'owner%' OR action LIKE '%fail' OR action='video.bulk' OR action='studio.price' ORDER BY id DESC LIMIT 40")).rows.map((r) => ({ ...r, подробности: JSON.stringify(r.подробности) })));
+} else console.log('owner-reset | log | add <метка> [макс.устройств] | list | revoke <id> | owner <id>');
 await db.close();

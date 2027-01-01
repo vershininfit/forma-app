@@ -23,7 +23,7 @@ const login = {
   },
 };
 const app = createApp({ db, push, origins, login, appUrl: PUBLIC_URL || '', video: VIDEO_DIR ? { dir: VIDEO_DIR } : null, secret: SECRET, trustProxy: TRUST_PROXY === '1', phoneAuth: PHONE_AUTH === '1', log: (...a) => console.error(...a) });
-const server = http.createServer(app.handler);
+const server = http.createServer({ headersTimeout: 15e3, requestTimeout: 300e3, keepAliveTimeout: 65e3, maxHeaderSize: 16384 }, app.handler);   // медленные запросы не держат сервер
 app.attachWs(server);
 server.listen(+PORT, () => console.log('forma-backend на порту ' + PORT));
 // рассылки по расписанию (итоги недели): проверка раз в 5 минут, дубли исключает таблица push_sent

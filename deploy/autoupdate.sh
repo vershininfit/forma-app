@@ -14,7 +14,7 @@ git merge-base --is-ancestor "$OLD" "$NEW" || { log "пропуск: истор�
 log "обновление ${OLD:0:7} -> ${NEW:0:7}"
 mkdir -p "$ROOT/backups"
 B="$ROOT/backups/forma-pre-${NEW:0:7}.sql.gz"
-$DC exec -T db pg_dump -U forma forma 2>>"$LOG" | gzip > "$B.tmp" && [ -s "$B.tmp" ] && mv "$B.tmp" "$B" || { rm -f "$B.tmp"; log "копия базы не создана, обновление отменено"; exit 1; }
+$DC exec -T db pg_dump -U forma forma 2>>"$LOG" | (umask 077; gzip > "$B.tmp") && [ -s "$B.tmp" ] && mv "$B.tmp" "$B" || { rm -f "$B.tmp"; log "копия базы не создана, обновление отменено"; exit 1; }
 git merge --ff-only origin/main >>"$LOG" 2>&1 || { log "не удалось забрать версию"; exit 1; }
 $DC up -d --build >>"$LOG" 2>&1
 DOM=$(grep -E '^DOMAIN=' "$ROOT/.env" | cut -d= -f2)
