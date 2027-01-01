@@ -15,6 +15,13 @@ if (cmd === 'add') {
   const { salt, hash } = hashCode(code);
   const r = await db.query('INSERT INTO coach_codes(label,salt,hash,max_uses,owner) VALUES($1,$2,$3,$4,NOT EXISTS (SELECT 1 FROM coach_codes WHERE owner)) RETURNING id', [a || 'тренер', salt, hash, +b || 1]);
   console.log('Создан код #' + r.rows[0].id);
+} else if (cmd === 'change') {
+  // новый код вместо прежнего: роль, клиенты и ключ студии остаются, прежний код больше не подходит
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const code = (await rl.question('Новый код (виден при вводе): ')).trim(); rl.close();
+  if (code.length < 12) { console.error('Минимум 12 символов'); process.exit(1); }
+  const { salt, hash } = hashCode(code), r = await db.query('UPDATE coach_codes SET salt=$2, hash=$3 WHERE id=$1 AND revoked_at IS NULL RETURNING id', [+a, salt, hash]);
+  console.log(r.rows.length ? 'Код #' + +a + ' заменён' : 'Нет такого кода');
 } else if (cmd === 'list') {
   console.table((await db.query('SELECT id,label,owner,max_uses,uses,expires_at,revoked_at FROM coach_codes ORDER BY id')).rows);
 } else if (cmd === 'revoke') {
